@@ -5,7 +5,12 @@ import 'locker_detail_screen.dart';
 import '../services/notification_service.dart';
 
 class LockerScreen extends StatefulWidget {
-  const LockerScreen({super.key});
+  final bool isSarpras;
+
+  const LockerScreen({
+    super.key,
+    this.isSarpras = false,
+  });
 
   @override
   State<LockerScreen> createState() => _LockerScreenState();
@@ -236,11 +241,13 @@ class _LockerScreenState extends State<LockerScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: navy,
-        child: const Icon(Icons.add, color: Colors.white),
-        onPressed: () => _showLockerFormDialog(context),
-      ),
+      floatingActionButton: widget.isSarpras
+          ? null
+          : FloatingActionButton(
+              backgroundColor: navy,
+              child: const Icon(Icons.add, color: Colors.white),
+              onPressed: () => _showLockerFormDialog(context),
+            ),
       body: StreamBuilder<QuerySnapshot>(
         stream:
             FirebaseFirestore.instance.collection('locker-config').snapshots(),
@@ -336,6 +343,7 @@ class _LockerScreenState extends State<LockerScreen> {
                                   idPerangkat: deviceId == '-'
                                       ? 'esp32-locker-01'
                                       : deviceId,
+                                  canControl: !widget.isSarpras,
                                 ),
                               ),
                             );
@@ -421,34 +429,35 @@ class _LockerScreenState extends State<LockerScreen> {
                           ),
                         ),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(
-                              Icons.edit_outlined,
-                              color: navy,
-                              size: 20,
+                      if (!widget.isSarpras)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                color: navy,
+                                size: 20,
+                              ),
+                              onPressed: () => _showLockerFormDialog(
+                                context,
+                                lockerId: lockerId,
+                                currentDeviceId: deviceId,
+                              ),
+                              tooltip: 'Edit Loker',
                             ),
-                            onPressed: () => _showLockerFormDialog(
-                              context,
-                              lockerId: lockerId,
-                              currentDeviceId: deviceId,
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.red,
+                                size: 20,
+                              ),
+                              onPressed: () =>
+                                  _confirmDeleteLocker(context, lockerId),
+                              tooltip: 'Hapus Loker',
                             ),
-                            tooltip: 'Edit Loker',
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              color: Colors.red,
-                              size: 20,
-                            ),
-                            onPressed: () =>
-                                _confirmDeleteLocker(context, lockerId),
-                            tooltip: 'Hapus Loker',
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

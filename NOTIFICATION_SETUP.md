@@ -1,41 +1,19 @@
-# Smart Locker Push Notification (FCM)
+# Smart Locker Push Notification — Firebase Spark
 
-## What is included
-- Flutter stores enabled FCM device tokens in `notification-devices`.
-- Cloud Function triggers when `locker-activity/{activityId}` is created.
-- 3 failed fingerprint events for a locker in 60 seconds => one warning push for each new activity after threshold (use cooldown/dedup extension before production if repeated events are possible).
-- Explicit event types `tamper`, `forced_open`, `solenoid_failure`, `door_unsafe` => danger push.
-- Routine successful access is retained in Firestore history and does not push (quiet by default).
-- Web service worker displays background Web Push.
+## Arsitektur
+- ESP32 menulis aktivitas ke `locker-activity`.
+- Python Notifier membaca `locker-activity`, menghitung tiga kegagalan fingerprint dalam 60 detik, menyimpan riwayat ke `notifications`, dan mengirim FCM.
+- Flutter menyimpan token perangkat ke `python-notification-devices`.
+- Koleksi `notification-devices` adalah koleksi lama yang masih dibaca Cloud Function lama; setelah migrasi terverifikasi, token-token di koleksi lama perlu dinonaktifkan agar Cloud Function lama tidak mengirim push.
 
-## Android
-1. `flutter pub get`
-2. Build/install app; tap **Aktifkan Notifikasi** and allow notifications.
-3. Check Firestore `notification-devices` for a document with `token`, `platform`, `enabled: true`.
-4. Test using Cloud Functions after deployment.
+## Migrasi Spark
+Ikuti `NOTIFIKASI_REVISI_DEPLOY.md`. Jangan deploy Cloud Functions pada paket Spark. Verifikasi Firestore Security Rules sebelum menggunakan koleksi baru.
 
-Android 13+ requires notification permission. Android force-stop from system Settings may suppress delivery until the user launches app again; this is OS behavior, not an app bug.
+## Konfigurasi Python
+Letakkan `serviceAccountKey.json` secara lokal di folder notifier. Jangan commit atau membagikan file tersebut.
 
-## Cloud Functions deployment
-1. Install Firebase CLI and sign in: `firebase login`
-2. In project root run `firebase use smart-locker-iot-10a0e` (or select the correct project).
-3. Ensure billing/Blaze plan is enabled for Cloud Functions.
-4. `cd functions && npm install && cd ..`
-5. `firebase deploy --only functions:notifyLockerActivity`
-
-## Web
-1. `web/firebase-messaging-sw.js` is included and uses this project's Firebase web config.
-2. In Firebase Console > Project settings > Cloud Messaging, create Web Push certificate and copy the VAPID public key.
-3. Add the VAPID key to the Flutter web token call (`NotificationService.enableAndRegisterDevice(vapidKey: 'YOUR_PUBLIC_VAPID_KEY')`).
-4. Serve web over HTTPS (localhost is allowed for development), deploy hosting, grant browser notification permission.
-
-## Severity policy
-- INFO: successful access/normal close is history-only by default (quiet).
-- WARNING: >=3 denied fingerprint attempts within 60 seconds.
-- DANGER: only explicit `eventType` values above. A failed fingerprint alone is NOT proof of forced entry.
-
-## Important production hardening
-- Configure Firebase Authentication and Firestore rules so only authenticated admin devices can write/read `notification-devices`.
-- Current project has no user identity binding in this implementation; token registration is a starter implementation, not a multi-tenant secure design.
-- Add dedupe/cooldown state in Firestore before enabling frequent sensor events. Function currently triggers once per activity document.
-- ESP32 offline events can only be delivered after ESP32 reconnects and writes them to Firestore; FCM cannot notify from a disconnected device.
+## Pengujian
+1. Pastikan token Android dan Web terdaftar di `python-notification-devices` dengan `enabled: true`.
+2. Jalankan `python notifier.py`.
+3. Lakukan tiga pemindaian fingerprint tidak terdaftar dalam 60 detik.
+4. Pastikan satu riwayat WASPADA tersimpan dan setiap token aktif menerima satu push.

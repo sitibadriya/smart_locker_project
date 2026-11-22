@@ -1,33 +1,30 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart' hide LockState;
 
-import '../../../core/theme/mobile_colors.dart';
-import '../../../core/theme/mobile_text_styles.dart';
-import '../../../repositories/locker_repository.dart';
-import '../../../widgets/mobile/mobile_form_sheet.dart';
+import '../../../core/theme/sl_palette.dart';
+import '../../../repositories/fingerprint_repository.dart';
+import '../../../widgets/mobile/mobile_controls.dart';
+import '../../../widgets/sl/locker_art.dart';
+import '../../../widgets/sl/sl_actions.dart';
+import '../../../widgets/sl/sl_kit.dart';
 import '../../locker_detail_screen.dart';
 
-/// Halaman Locker (tampilan baru). Logika Firestore dan navigasi lama dipertahankan:
-/// tambah/edit/hapus langsung ke koleksi `locker-config`, detail ke LockerDetailScreen,
-/// izin notifikasi kini diminta sekali oleh layout setelah masuk.
+/// Halaman Locker. Firestore dan navigasi lama dipertahankan:
+/// tambah/edit/hapus ke `locker-config`, detail ke LockerDetailScreen,
+/// remote unlock & reset pemilik lewat LockerRepository.
 class MobileLockerScreen extends StatefulWidget {
-  /// false untuk Sarpras: menyembunyikan Ganti pemilik dan Kosongkan.
+  /// false untuk Sarpras: menyembunyikan buka locker dan reset/ganti pemilik.
   final bool canManageOwner;
 
-  /// false untuk Sarpras (mode pantau): menyembunyikan tombol + Tambah locker,
-  /// Edit perangkat, dan Hapus.
+  /// false untuk Sarpras (mode pantau): tanpa tambah/edit/hapus.
   final bool canEdit;
 
-  /// Opsional: aksi "Ganti pemilik". Jika null, menu itu tidak ditampilkan.
+  /// Opsional: aksi "Ganti pemilik" khusus. Jika null memakai Reset pemilik.
   final void Function(String idLocker)? onGantiPemilik;
 
-  /// false = mode pantau (Sarpras): halaman detail tanpa tombol Buka Loker dan
-  /// Reset / Ganti Pemilik. Jika null, mengikuti [canManageOwner].
   final bool? canControl;
 
-  /// Opsional: fungsi remote unlock yang dipakai halaman detail (mis. yang
-  /// sekaligus mencatat ke remote-unlock-log). Jika null, detail memakai
-  /// perintah lama (remoteCommand = UNLOCK).
+  /// Opsional: fungsi remote unlock (mis. yang mencatat ke remote-unlock-log).
   final Future<void> Function(String idLocker)? onRemoteUnlock;
 
   const MobileLockerScreen({
@@ -44,215 +41,18 @@ class MobileLockerScreen extends StatefulWidget {
 }
 
 class _MobileLockerScreenState extends State<MobileLockerScreen> {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final LockerRepository _lockerRepository = LockerRepository();
-
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _stream =
-      _firestore.collection('locker-config').snapshots();
+      FirebaseFirestore.instance.collection('locker-config').snapshots();
+  late final Stream<List<Map<String, dynamic>>> _fpStream =
+      FingerprintRepository().watchAllFingerprintMapping();
 
-  // ============================================================
-  // TAMBAH / EDIT LOCKER (isi dokumen sama seperti sebelumnya)
-  // ============================================================
-
-  Future<void> _showLockerForm(
-      {String? lockerId, String? currentDeviceId}) async {
-    final isEdit = lockerId != null;
-
-    final initialDevice = currentDeviceId == null ||
-            currentDeviceId.trim().isEmpty ||
-            currentDeviceId == '-'
-        ? 'esp32-locker-01'
-        : currentDeviceId;
-
-    var savedId = lockerId ?? '';
-
-    final saved = await showMobileFormSheet(
-      context: context,
-      title: isEdit ? 'Edit locker' : 'Tambah locker',
-      subtitle: isEdit
-          ? 'Ubah perangkat ESP32 untuk $lockerId'
-          : 'Daftarkan unit locker baru',
-      icon: Icons.inventory_2_outlined,
-      submitLabel: isEdit ? 'Simpan' : 'Tambah',
-      requiredMessage: 'ID locker dan perangkat wajib diisi.',
-      fields: [
-        MobileFieldSpec(
-          key: 'id',
-          label: 'ID locker',
-          hint: 'Contoh: L01',
-          icon: Icons.inventory_2_outlined,
-          initial: lockerId ?? '',
-          enabled: !isEdit,
-        ),
-        MobileFieldSpec(
-          key: 'device',
-          label: 'ID perangkat ESP32',
-          hint: 'Contoh: esp32-locker-01',
-          icon: Icons.developer_board_outlined,
-          initial: initialDevice,
-        ),
-      ],
-      // Isi dokumen sama seperti sebelumnya.
-      onSubmit: (values) async {
-        final id = values['id']!;
-        final deviceId = values['device']!;
-        savedId = id;
-        final docRef = _firestore.collection('locker-config').doc(id);
-
-        if (!isEdit) {
-          await docRef.set({
-            'activeBatchId': '',
-            'activeSantriId': '',
-            'enrollCommand': 'IDLE',
-            'idPerangkat': deviceId,
-            'lastCommandTime': FieldValue.serverTimestamp(),
-            'lastEnrollStatus': 'IDLE',
-            'resetCommand': 'IDLE',
-            'targetSlot': 0,
-          });
-        } else {
-          await docRef.set({
-            'idPerangkat': deviceId,
-            'lastCommandTime': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        }
-      },
-    );
-
-    if (saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isEdit
-                ? 'Locker $savedId berhasil diperbarui.'
-                : 'Locker $savedId berhasil ditambahkan.',
-          ),
-        ),
-      );
-    }
-  }
-
-  // ============================================================
-  // HAPUS LOCKER
-  // ============================================================
-
-  void _confirmDeleteLocker(String lockerId) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: MobileColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text('Hapus locker $lockerId?', style: MobileText.title),
-        content: const Text(
-          'Dokumen konfigurasi locker ini akan dihapus permanen.',
-          style: MobileText.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal',
-                style: TextStyle(color: MobileColors.softBlue)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: MobileColors.denied,
-              foregroundColor: MobileColors.bgTop,
-            ),
-            onPressed: () async {
-              try {
-                await _firestore
-                    .collection('locker-config')
-                    .doc(lockerId)
-                    .delete();
-
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Locker $lockerId berhasil dihapus.'),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (dialogContext.mounted) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(content: Text('Gagal menghapus locker: $e')),
-                  );
-                }
-              }
-            },
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // KOSONGKAN (memakai LockerRepository.sendResetLockerCommand yang lama)
-  // ============================================================
-
-  void _confirmKosongkan(String lockerId) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: MobileColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text('Kosongkan locker $lockerId?', style: MobileText.title),
-        content: const Text(
-          'Perintah reset pemilik akan dikirim ke perangkat.',
-          style: MobileText.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal',
-                style: TextStyle(color: MobileColors.softBlue)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: MobileColors.locked,
-              foregroundColor: MobileColors.bgTop,
-            ),
-            onPressed: () async {
-              try {
-                await _lockerRepository.sendResetLockerCommand(lockerId);
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Perintah kosongkan $lockerId terkirim.'),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (dialogContext.mounted) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(content: Text('Gagal mengosongkan locker: $e')),
-                  );
-                }
-              }
-            },
-            child: const Text('Kosongkan'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // DETAIL LOCKER
-  // ============================================================
-
-  void _openLockerDetail(String lockerId, String deviceId) {
+  void _openDetail(String lockerId, String deviceId) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => LockerDetailScreen(
           idLocker: lockerId,
           idPerangkat: deviceId == '-' ? 'esp32-locker-01' : deviceId,
-          dark: true,
           canControl: widget.canControl ?? widget.canManageOwner,
           onRemoteUnlock: widget.onRemoteUnlock,
         ),
@@ -260,148 +60,146 @@ class _MobileLockerScreenState extends State<MobileLockerScreen> {
     );
   }
 
-  void _onMenu(String value, String lockerId, String deviceId) {
-    switch (value) {
+  void _onMenu(String v, String lockerId, String deviceId) {
+    switch (v) {
       case 'detail':
-        _openLockerDetail(lockerId, deviceId);
+        _openDetail(lockerId, deviceId);
+        break;
+      case 'buka':
+        SLActions.remoteUnlock(context, lockerId, custom: widget.onRemoteUnlock);
         break;
       case 'edit':
-        _showLockerForm(lockerId: lockerId, currentDeviceId: deviceId);
+        SLActions.lockerForm(context,
+            lockerId: lockerId, currentDeviceId: deviceId);
         break;
       case 'ganti':
         widget.onGantiPemilik?.call(lockerId);
         break;
-      case 'kosongkan':
-        _confirmKosongkan(lockerId);
+      case 'reset':
+        SLActions.resetOwner(context, lockerId);
         break;
       case 'hapus':
-        _confirmDeleteLocker(lockerId);
+        SLActions.deleteLocker(context, lockerId);
         break;
     }
   }
 
-  // ============================================================
-  // BUILD
-  // ============================================================
+  Widget _cardFor(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data();
+    var deviceId = (data['idPerangkat'] ??
+            data['deviceId'] ??
+            data['device_id'] ??
+            '')
+        .toString()
+        .trim();
+    if (deviceId.isEmpty) deviceId = '-';
+    return _LockerCard(
+      lockerId: doc.id,
+      deviceId: deviceId,
+      activeSantriId: (data['activeSantriId'] ?? '').toString(),
+      state: LockStateX.fromStatus(data['statusPintu']),
+      canEdit: widget.canEdit,
+      canManage: widget.canManageOwner,
+      hasGanti: widget.onGantiPemilik != null,
+      onTap: () => _openDetail(doc.id, deviceId),
+      onMenu: (v) => _onMenu(v, doc.id, deviceId),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.sl;
     return Scaffold(
+      backgroundColor: Colors.transparent,
       floatingActionButton: widget.canEdit
-          ? MobileAddFab(
-              label: 'Tambah locker',
-              onPressed: () => _showLockerForm(),
+          ? SLFab(
+              tooltip: 'Tambah locker',
+              onPressed: () => SLActions.lockerForm(context),
             )
           : null,
-      body: SafeArea(
-        bottom: false,
-        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _stream,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: MobileColors.softBlue),
-              );
-            }
-
-            if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Gagal memuat locker:\n${snapshot.error}',
-                    textAlign: TextAlign.center,
-                    style: MobileText.body,
-                  ),
-                ),
-              );
-            }
-
-            final docs = snapshot.data?.docs ?? [];
-
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    const Text('Locker', style: MobileText.display),
-                    const SizedBox(width: 12),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: Text('${docs.length} unit',
-                          style: MobileText.caption),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                if (docs.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(28),
-                    decoration: BoxDecoration(
-                      color: MobileColors.card.withAlpha(170),
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: const Column(
-                      children: [
-                        Icon(Icons.inventory_2_outlined,
-                            size: 46, color: MobileColors.textDim),
-                        SizedBox(height: 12),
-                        Text('Belum ada unit locker', style: MobileText.body),
-                        SizedBox(height: 6),
-                        Text('Tekan + untuk menambahkan locker.',
-                            textAlign: TextAlign.center,
-                            style: MobileText.caption),
-                      ],
-                    ),
-                  ),
-                ...docs.map((doc) {
-                  final data = doc.data();
-                  final lockerId = doc.id;
-
-                  String deviceId = (data['idPerangkat'] ??
-                          data['deviceId'] ??
-                          data['device_id'] ??
-                          '')
-                      .toString()
-                      .trim();
-                  if (deviceId.isEmpty) deviceId = '-';
-
-                  final activeSantriId =
-                      (data['activeSantriId'] ?? '').toString();
-
-                  return _LockerCard(
-                    lockerId: lockerId,
-                    deviceId: deviceId,
-                    activeSantriId: activeSantriId,
-                    canEdit: widget.canEdit,
-                    canKosongkan: widget.canManageOwner,
-                    canGanti:
-                        widget.canManageOwner && widget.onGantiPemilik != null,
-                    onTap: () => _openLockerDetail(lockerId, deviceId),
-                    onMenu: (v) => _onMenu(v, lockerId, deviceId),
-                  );
-                }),
-              ],
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _stream,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Center(child: CircularProgressIndicator(color: p.accent));
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Gagal memuat locker:\n${snapshot.error}',
+                    textAlign: TextAlign.center, style: p.body),
+              ),
             );
-          },
-        ),
+          }
+
+          final docs = snapshot.data?.docs ?? [];
+          final syncing = snapshot.data?.metadata.isFromCache ?? false;
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+            children: [
+              SLHeader(title: 'Locker', caption: '${docs.length} unit'),
+              const SizedBox(height: 18),
+              if (docs.isEmpty)
+                const SLEmpty(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Belum ada unit locker',
+                  subtitle: 'Tekan + untuk menambahkan locker.',
+                ),
+              LayoutBuilder(builder: (context, c) {
+                // Sempit: satu kolom. Lebar / HP mendatar: dua kolom.
+                final cols = c.maxWidth >= 560 ? 2 : 1;
+                final w = (c.maxWidth - 12 * (cols - 1)) / cols;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final doc in docs)
+                      SizedBox(width: w, child: _cardFor(doc)),
+                  ],
+                );
+              }),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: SLStat(
+                      icon: syncing ? Icons.sync_rounded : Icons.check_rounded,
+                      value: syncing ? 'Sinkron' : 'Terhubung',
+                      title: 'Sistem',
+                      color: syncing ? p.warn : p.ok,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: StreamBuilder<List<Map<String, dynamic>>>(
+                      stream: _fpStream,
+                      builder: (context, fp) => SLStat(
+                        icon: Icons.fingerprint_rounded,
+                        value: '${(fp.data ?? const []).length} aktif',
+                        title: 'Fingerprint',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-// ============================================================
-// KARTU LOCKER
-// ============================================================
-
 class _LockerCard extends StatelessWidget {
   final String lockerId;
   final String deviceId;
   final String activeSantriId;
+  final LockState state;
   final bool canEdit;
-  final bool canKosongkan;
-  final bool canGanti;
+  final bool canManage;
+  final bool hasGanti;
   final VoidCallback onTap;
   final ValueChanged<String> onMenu;
 
@@ -409,22 +207,26 @@ class _LockerCard extends StatelessWidget {
     required this.lockerId,
     required this.deviceId,
     required this.activeSantriId,
+    required this.state,
     required this.canEdit,
-    required this.canKosongkan,
-    required this.canGanti,
+    required this.canManage,
+    required this.hasGanti,
     required this.onTap,
     required this.onMenu,
   });
 
-  PopupMenuItem<String> _item(String value, IconData icon, String label,
-      {Color color = MobileColors.text}) {
+  PopupMenuItem<String> _item(BuildContext context, String value,
+      IconData icon, String label,
+      {Color? color}) {
+    final p = context.sl;
+    final c = color ?? p.text;
     return PopupMenuItem<String>(
       value: value,
       child: Row(
         children: [
-          Icon(icon, size: 20, color: color),
+          Icon(icon, size: 20, color: c),
           const SizedBox(width: 12),
-          Text(label, style: MobileText.body.copyWith(color: color)),
+          Text(label, style: p.body.copyWith(color: c)),
         ],
       ),
     );
@@ -432,128 +234,72 @@ class _LockerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.sl;
     final terpakai = activeSantriId.isNotEmpty;
-    final chipColor = terpakai ? MobileColors.softBlue : MobileColors.textDim;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: MobileColors.card,
-        borderRadius: BorderRadius.circular(28),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(28),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 6, 16),
-            child: Row(
+    return SLGlass(
+      padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+      onTap: onTap,
+      child: Row(
+        children: [
+          LockerArt(open: state == LockState.open, height: 70),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: MobileColors.softBlue.withAlpha(36),
-                  ),
-                  child: const Icon(Icons.lock_rounded,
-                      color: MobileColors.softBlue, size: 26),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(lockerId,
-                          style: MobileText.title.copyWith(fontSize: 18)),
-                      const SizedBox(height: 3),
-                      Text(
-                        deviceId == '-'
-                            ? 'Perangkat belum terhubung'
-                            : deviceId,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MobileText.caption,
-                      ),
-                      const SizedBox(height: 9),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: chipColor.withAlpha(34),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: terpakai
-                            ? _OwnerLabel(
-                                santriId: activeSantriId,
-                                color: chipColor,
-                              )
-                            : Text(
-                                'Tersedia',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: MobileText.caption.copyWith(
-                                    color: chipColor,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Aksi locker',
-                  icon: const Icon(Icons.more_vert_rounded,
-                      color: MobileColors.textDim),
-                  onSelected: onMenu,
-                  itemBuilder: (_) => [
-                    _item('detail', Icons.open_in_new_rounded, 'Detail'),
-                    if (canEdit)
-                      _item('edit', Icons.edit_outlined, 'Edit perangkat'),
-                    if (canGanti)
-                      _item('ganti', Icons.swap_horiz_rounded, 'Ganti pemilik'),
-                    if (canKosongkan)
-                      _item('kosongkan', Icons.person_off_outlined, 'Kosongkan',
-                          color: MobileColors.locked),
-                    if (canEdit)
-                      _item('hapus', Icons.delete_outline_rounded, 'Hapus',
-                          color: MobileColors.denied),
+                Row(
+                  children: [
+                    Text(lockerId, style: p.h2),
+                    const SizedBox(width: 8),
+                    MobileLockPill(state),
                   ],
                 ),
+                const SizedBox(height: 3),
+                Text(
+                  deviceId == '-' ? 'Perangkat belum terhubung' : deviceId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: p.caption.copyWith(color: p.dimAA),
+                ),
+                const SizedBox(height: 6),
+                terpakai
+                    ? SLOwnerName(
+                        santriId: activeSantriId,
+                        prefix: 'Terpakai · ',
+                        style: p.caption.copyWith(
+                            color: p.accent, fontWeight: FontWeight.w800),
+                      )
+                    : Text('Tersedia',
+                        style: p.caption.copyWith(
+                            color: p.dimAA, fontWeight: FontWeight.w700)),
               ],
             ),
           ),
-        ),
+          PopupMenuButton<String>(
+            tooltip: 'Aksi locker',
+            padding: const EdgeInsets.all(12), // 24 + 2x12 = target 48
+            icon: Icon(Icons.more_vert_rounded, color: p.dimAA),
+            onSelected: onMenu,
+            itemBuilder: (_) => [
+              _item(context, 'detail', Icons.open_in_new_rounded, 'Detail'),
+              if (canManage)
+                _item(context, 'buka', Icons.lock_open_rounded, 'Buka locker'),
+              if (canEdit)
+                _item(context, 'edit', Icons.edit_outlined, 'Edit perangkat'),
+              if (canManage && hasGanti)
+                _item(context, 'ganti', Icons.swap_horiz_rounded,
+                    'Ganti pemilik'),
+              if (canManage)
+                _item(context, 'reset', Icons.person_off_outlined,
+                    'Reset / ganti pemilik',
+                    color: p.warnAA),
+              if (canEdit)
+                _item(context, 'hapus', Icons.delete_outline_rounded, 'Hapus',
+                    color: p.danger),
+            ],
+          ),
+        ],
       ),
-    );
-  }
-}
-
-/// Label pemilik pada kartu locker: tampil NAMA santri (cadangan: ID).
-class _OwnerLabel extends StatelessWidget {
-  final String santriId;
-  final Color color;
-
-  const _OwnerLabel({required this.santriId, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('santri')
-          .doc(santriId)
-          .snapshots(),
-      builder: (context, snapshot) {
-        var nama = santriId;
-        final data = snapshot.data?.data();
-        final n = (data?['nama'] ?? '').toString().trim();
-        if (n.isNotEmpty) nama = n;
-
-        return Text(
-          'Terpakai · $nama',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: MobileText.caption
-              .copyWith(color: color, fontWeight: FontWeight.w700),
-        );
-      },
     );
   }
 }

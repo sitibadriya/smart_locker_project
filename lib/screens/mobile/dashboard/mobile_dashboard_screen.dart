@@ -1,29 +1,24 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart' hide LockState;
 
-import '../../../core/theme/mobile_colors.dart';
-import '../../../core/theme/mobile_text_styles.dart';
+import '../../../core/theme/sl_palette.dart';
 import '../../../models/santri.dart';
-import '../../../widgets/mobile/mobile_lock_state.dart';
+import '../../../repositories/fingerprint_repository.dart';
+import '../../../widgets/sl/sl_actions.dart';
+import '../../../widgets/sl/sl_kit.dart';
 import 'mobile_beranda_view.dart';
 
 /// Beranda mobile. Sumber data TIDAK berubah:
-/// FirebaseFirestore.instance.collection('locker-config').snapshots()
-/// dengan field `idLocker` dan `statusPintu` ('TERBUKA' / 'TERTUTUP').
-/// `onLockerTap` tetap ada dan tetap dipanggil saat kartu locker diketuk.
-///
-/// Hal yang belum diketahui polanya di data lama dibuat sebagai pengait opsional,
-/// supaya tidak ada nama field yang ditebak:
-///  - [onUnlock]  : fungsi remote-unlock lama (null = slider terkunci / mode pantau)
-///  - [isOnline]  : baca status online ESP32 dari dokumen locker-config
-///  - [ownerOf]   : opsional; jika kosong, pemilik = santri dengan idSantri sama
-///                  dengan activeSantriId locker (cadangan: santri.lockerId)
+/// `locker-config` (idLocker, statusPintu = TERBUKA/TERTUTUP), `santri`,
+/// `fingerprint-mapping`, `locker-activity` (hanya dibaca untuk hitungan).
 class MobileDashboardScreen extends StatefulWidget {
   final VoidCallback? onLockerTap;
-  final VoidCallback? onFingerprint; // null = tile Fingerprint disembunyikan
+  final VoidCallback? onFingerprint; // null = tile Fingerprint hanya info
   final VoidCallback? onHistory;
-  final VoidCallback? onBell; // null = lonceng disembunyikan
+  final VoidCallback? onBell;
   final int unreadCount;
+
+  /// Fungsi remote-unlock lama (null = mode pantau / Sarpras).
   final Future<void> Function(String idLocker)? onUnlock;
   final bool? Function(Map<String, dynamic> data)? isOnline;
   final String? Function(Map<String, dynamic> data)? ownerOf;
@@ -45,46 +40,66 @@ class MobileDashboardScreen extends StatefulWidget {
 }
 
 class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
-  // Stream yang sama seperti sebelumnya, dibuat sekali agar tidak
-  // berlangganan ulang saat pindah chip L01/L02.
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _stream =
       FirebaseFirestore.instance.collection('locker-config').snapshots();
-
-  // Koleksi santri hanya DIBACA (model Santri.fromFirestore tidak diubah).
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _santriStream =
       FirebaseFirestore.instance.collection('santri').snapshots();
+  late final Stream<List<Map<String, dynamic>>> _fpStream =
+      FingerprintRepository().watchAllFingerprintMapping();
 
   int _selected = 0;
 
+  // Hitungan riwayat per locker (dihitung di server).
+  String? _countsFor;
+  int _countsUnread = -1;
+  int? _allowed;
+  int? _denied;
+
+  Future<void> _loadCounts(String id) async {
+    _countsFor = id;
+    _countsUnread = widget.unreadCount;
+    try {
+      final col = FirebaseFirestore.instance.collection('locker-activity');
+      final a = await col
+          .where('idLocker', isEqualTo: id)
+          .where('hasilAkses', isEqualTo: 'DIIZINKAN')
+          .count()
+          .get();
+      final d = await col
+          .where('idLocker', isEqualTo: id)
+          .where('hasilAkses', isEqualTo: 'DITOLAK')
+          .count()
+          .get();
+      if (!mounted || _countsFor != id) return;
+      setState(() {
+        _allowed = a.count ?? 0;
+        _denied = d.count ?? 0;
+      });
+    } catch (_) {
+      // Gagal menghitung: tampil '-'.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final p = context.sl;
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(
-            child: Text('Gagal memuat status locker', style: MobileText.body),
-          );
+          return Center(
+              child: Text('Gagal memuat status locker', style: p.body));
         }
-
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: MobileColors.softBlue),
-          );
+          return Center(child: CircularProgressIndicator(color: p.accent));
         }
 
         final lockers = snapshot.data?.docs ?? [];
-
         if (lockers.isEmpty) {
           return const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.inventory_2_outlined,
-                    size: 46, color: MobileColors.textDim),
-                SizedBox(height: 12),
-                Text('Belum ada locker terdaftar', style: MobileText.body),
-              ],
+            child: SLEmpty(
+              icon: Icons.inventory_2_outlined,
+              title: 'Belum ada locker terdaftar',
             ),
           );
         }
@@ -96,7 +111,12 @@ class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
         final doc = lockers[index];
         final data = doc.data();
         final id = idOf(doc);
-        final status = (data['statusPintu'] ?? '').toString();
+
+        if (_countsFor != id || _countsUnread != widget.unreadCount) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _loadCounts(id);
+          });
+        }
 
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _santriStream,
@@ -105,8 +125,6 @@ class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
             if (widget.ownerOf != null) {
               owner = widget.ownerOf!(data);
             } else {
-              // Pemilik = santri pada sesi aktif locker (activeSantriId, sama dengan
-              // definisi "Terpakai" di halaman Locker); cadangan: santri.lockerId.
               final activeId = (data['activeSantriId'] ?? '').toString();
               Santri? match;
               Santri? byLocker;
@@ -126,34 +144,37 @@ class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
               owner = (match == null || match.nama.isEmpty) ? null : match.nama;
             }
 
-            return MobileBerandaView(
-              lockerLabels: lockers.map(idOf).toList(),
-              selectedIndex: index,
-              onSelectLocker: (i) => setState(() => _selected = i),
-              state: status == 'TERBUKA'
-                  ? MobileLockState.open
-                  : MobileLockState.locked,
-              online: widget.isOnline?.call(data),
-              ownerName: owner,
-              canUnlock: widget.onUnlock != null,
-              onUnlock: () async {
-                try {
-                  await widget.onUnlock!(id);
-                } catch (_) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Gagal mengirim perintah buka')),
-                    );
-                  }
-                  rethrow; // slider kembali ke posisi awal
-                }
+            return StreamBuilder<List<Map<String, dynamic>>>(
+              stream: _fpStream,
+              builder: (context, fpSnap) {
+                final n = (fpSnap.data ?? const <Map<String, dynamic>>[])
+                    .where((m) => (m['idLocker'] ?? '').toString() == id)
+                    .length;
+
+                return MobileBerandaView(
+                  lockerLabels: lockers.map(idOf).toList(),
+                  selectedIndex: index,
+                  onSelectLocker: (i) => setState(() {
+                    _selected = i;
+                    _allowed = null;
+                    _denied = null;
+                  }),
+                  state: LockStateX.fromStatus(data['statusPintu']),
+                  online: widget.isOnline?.call(data),
+                  ownerName: owner,
+                  canUnlock: widget.onUnlock != null,
+                  onUnlock: () =>
+                      SLActions.remoteUnlock(context, id, custom: widget.onUnlock),
+                  fingerprintText: '$n / 5',
+                  allowedCount: _allowed,
+                  deniedCount: _denied,
+                  onFingerprint: widget.onFingerprint,
+                  onHistory: widget.onHistory ?? () {},
+                  unreadCount: widget.unreadCount,
+                  onBell: widget.onBell,
+                  onCardTap: widget.onLockerTap,
+                );
               },
-              onFingerprint: widget.onFingerprint,
-              onHistory: widget.onHistory ?? () {},
-              unreadCount: widget.unreadCount,
-              onBell: widget.onBell,
-              onCardTap: widget.onLockerTap,
             );
           },
         );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'mobile_colors.dart';
 import 'mobile_text_styles.dart';
 
@@ -15,7 +16,7 @@ class MobileTheme {
     final base = ThemeData(
       brightness: Brightness.dark,
       useMaterial3: true,
-      fontFamily: 'Roboto', // sama dengan AppTheme web
+      fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
     );
     return base.copyWith(
       scaffoldBackgroundColor: Colors.transparent, // latar digambar MobileBackground
@@ -29,7 +30,7 @@ class MobileTheme {
         error: MobileColors.denied,
         onError: MobileColors.bgTop,
       ),
-      textTheme: base.textTheme.apply(
+      textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
         bodyColor: MobileColors.text,
         displayColor: MobileColors.text,
       ),

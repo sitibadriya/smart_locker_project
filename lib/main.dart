@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'firebase_options.dart';
-import 'core/theme/app_theme.dart';
+import 'core/theme/sl_palette.dart';
+import 'core/theme/sl_theme.dart';
+import 'core/theme/theme_controller.dart';
 import 'services/notification_service.dart';
-import 'layouts/web_layout.dart';
-import 'layouts/mobile_layout.dart';
+import 'layouts/web_auth_gate.dart';
+import 'layouts/mobile_auth_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,12 +22,11 @@ Future<void> main() async {
     // 2. Inisialisasi Notification Service
     await NotificationService.initialize();
 
-    // 3. Registrasi FCM khusus Web
-    if (kIsWeb) {
-      await _initializeWebFCM();
-    }
+    // 3. Muat pilihan tema (terang / gelap / ikuti perangkat), disimpan lokal.
+    await ThemeController.instance.load();
 
-    // 4. Jalankan aplikasi
+    // 4. Jalankan aplikasi. Token FCM Web didaftarkan setelah login,
+    // melalui tombol notifikasi di WebLayout.
     runApp(const MyApp());
   } catch (e, stackTrace) {
     debugPrint('INISIALISASI APLIKASI GAGAL: $e');
@@ -36,54 +36,23 @@ Future<void> main() async {
   }
 }
 
-/// Inisialisasi FCM hanya untuk platform Web.
-Future<void> _initializeWebFCM() async {
-  try {
-    final settings = await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-
-    debugPrint(
-      'STATUS IZIN NOTIFIKASI WEB: ${settings.authorizationStatus}',
-    );
-
-    final token = await FirebaseMessaging.instance.getToken(
-      vapidKey:
-          'BK20WcgvslOWcyrDr_5CLoDVRZPyahSWlYGgNQBGr4tmDD-7a97-SdXSEjEILxRdHVgMGG2lj3r3RJo7SOqPfZQ',
-    );
-
-    if (token != null && token.isNotEmpty) {
-      debugPrint('FCM TOKEN WEB: $token');
-
-      await NotificationService.saveFcmToken(
-        token,
-        platform: 'web',
-      );
-
-      debugPrint('TOKEN WEB BERHASIL DISIMPAN KE FIRESTORE');
-    } else {
-      debugPrint('FCM TOKEN WEB TIDAK TERSEDIA');
-    }
-  } catch (e, stackTrace) {
-    debugPrint('GAGAL REGISTRASI FCM WEB: $e');
-    debugPrintStack(stackTrace: stackTrace);
-  }
-}
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Smart Locker IoT',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+    return ListenableBuilder(
+      listenable: ThemeController.instance,
+      builder: (context, _) => MaterialApp(
+        title: 'Smart Locker IoT',
+        debugShowCheckedModeBanner: false,
+        theme: SLTheme.light,
+        darkTheme: SLTheme.dark,
+        themeMode: ThemeController.instance.mode,
 
-      // Web dan Mobile menggunakan layout berbeda.
-      home: kIsWeb ? const WebLayout() : const MobileLayout(),
+        // Web dan Mobile menggunakan layout berbeda.
+        home: kIsWeb ? const WebAuthGate() : const MobileAuthGate(),
+      ),
     );
   }
 }
@@ -95,9 +64,10 @@ class StartupErrorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+      theme: SLTheme.light,
+      darkTheme: SLTheme.dark,
       home: Scaffold(
-        backgroundColor: const Color(0xFFF4F7FB),
+        backgroundColor: SLPalette.light.bgBottom,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

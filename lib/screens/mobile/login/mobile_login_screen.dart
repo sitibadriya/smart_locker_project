@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide LockState;
 
-import '../../../core/theme/mobile_colors.dart';
-import '../../../core/theme/mobile_text_styles.dart';
-import '../../../widgets/mobile/mobile_sub_header.dart';
+import '../../../core/theme/sl_palette.dart';
+import '../../../widgets/sl/sl_kit.dart';
 
 enum MobileRole { admin, sarpras }
 
@@ -18,10 +17,9 @@ class MobileSession {
   const MobileSession({required this.role, required this.name, this.email});
 }
 
-/// Alur: Pilih peran -> Masuk. UI saja.
-/// Jika [onSignIn] diisi (mis. dihubungkan ke autentikasi proyek), kolom kata
-/// sandi muncul dan hasilnya dipakai sebagai sesi; jika kosong, hanya nama
-/// yang diminta. Pembatasan akses sebenarnya tetap di Security Rules.
+/// Alur: Pilih peran -> Masuk. Jika [onSignIn] diisi (dihubungkan ke
+/// Firebase Auth lewat MobileAuthGate), kolom kata sandi muncul dan hasilnya
+/// dipakai sebagai sesi. Role resmi tetap dibaca dari Firestore.
 class MobileLoginScreen extends StatefulWidget {
   final void Function(MobileSession session) onSignedIn;
   final Future<MobileSession?> Function(
@@ -88,11 +86,14 @@ class _MobileLoginScreenState extends State<MobileLoginScreen> {
       } else {
         widget.onSignedIn(s);
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
+        final message = e.toString().replaceFirst('Exception: ', '').trim();
         setState(() {
           _loading = false;
-          _error = 'Gagal masuk. Periksa koneksi lalu coba lagi.';
+          _error = message.isEmpty
+              ? 'Gagal masuk. Periksa koneksi lalu coba lagi.'
+              : message;
         });
       }
     }
@@ -100,82 +101,86 @@ class _MobileLoginScreenState extends State<MobileLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: _role == null ? _chooser() : _form(),
-    );
+    return SafeArea(child: _role == null ? _chooser(context) : _form(context));
   }
 
-  Widget _chooser() {
+  Widget _chooser(BuildContext context) {
+    final p = context.sl;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 48, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 56, 20, 24),
       children: [
         Container(
           width: 64,
           height: 64,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: MobileColors.locked.withAlpha(36),
+            color: p.surfaceSolid,
+            border: Border.all(color: p.border),
+            boxShadow: [
+              BoxShadow(color: p.shadow, blurRadius: 20, offset: const Offset(0, 8)),
+            ],
           ),
-          child: const Icon(Icons.lock_rounded,
-              color: MobileColors.locked, size: 32),
+          child: Icon(Icons.lock_outline_rounded, color: p.accent, size: 30),
         ),
         const SizedBox(height: 22),
-        const Text('Smart Locker', style: MobileText.display),
+        Text('Smart Locker', style: p.h1.copyWith(fontSize: 32)),
         const SizedBox(height: 6),
-        const Text('Pilih peran untuk melanjutkan', style: MobileText.label),
+        Text('Pilih peran untuk melanjutkan', style: p.label),
         const SizedBox(height: 28),
         _RoleCard(
-          icon: Icons.admin_panel_settings_rounded,
+          icon: Icons.shield_outlined,
           title: 'Admin / Pembina Rayon',
-          desc: 'Semua fitur dan semua rayon.',
+          desc: 'Semua fitur',
           onTap: () => setState(() => _role = MobileRole.admin),
         ),
         const SizedBox(height: 12),
         _RoleCard(
-          icon: Icons.visibility_rounded,
+          icon: Icons.visibility_outlined,
           title: 'Sarpras Kesantrian',
-          desc: 'Mode pantau: status locker, riwayat, dan peringatan.',
+          desc: 'Mode pantau',
           onTap: () => setState(() => _role = MobileRole.sarpras),
         ),
       ],
     );
   }
 
-  Widget _form() {
+  Widget _form(BuildContext context) {
+    final p = context.sl;
     final needPass = widget.onSignIn != null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        MobileSubHeader(
+        SLHeader(
           title: 'Masuk',
-          subtitle: _role!.label,
+          caption: _role!.label,
           onBack: () => setState(() {
             _role = null;
             _error = null;
           }),
         ),
         const SizedBox(height: 24),
-        TextField(
-          controller: _name,
-          enabled: !_loading,
-          textCapitalization: TextCapitalization.words,
-          style: MobileText.body,
-          cursorColor: MobileColors.softBlue,
-          decoration: const InputDecoration(
-            hintText: 'Nama',
-            prefixIcon: Icon(Icons.person_outline_rounded),
+        if (!needPass) ...[
+          TextField(
+            controller: _name,
+            enabled: !_loading,
+            textCapitalization: TextCapitalization.words,
+            style: p.body,
+            cursorColor: p.accent,
+            decoration:
+                slInput(context, hint: 'Nama', icon: Icons.person_outline_rounded),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: _email,
           enabled: !_loading,
           keyboardType: TextInputType.emailAddress,
-          style: MobileText.body,
-          cursorColor: MobileColors.softBlue,
-          decoration: InputDecoration(
-            hintText: needPass ? 'Email' : 'Email (opsional)',
-            prefixIcon: const Icon(Icons.mail_outline_rounded),
+          style: p.body,
+          cursorColor: p.accent,
+          decoration: slInput(
+            context,
+            hint: needPass ? 'Email' : 'Email (opsional)',
+            icon: Icons.mail_outline_rounded,
           ),
         ),
         if (needPass) ...[
@@ -184,47 +189,31 @@ class _MobileLoginScreenState extends State<MobileLoginScreen> {
             controller: _pass,
             enabled: !_loading,
             obscureText: _hide,
-            style: MobileText.body,
-            cursorColor: MobileColors.softBlue,
-            decoration: InputDecoration(
-              hintText: 'Kata sandi',
-              prefixIcon: const Icon(Icons.lock_outline_rounded),
-              suffixIcon: IconButton(
+            style: p.body,
+            cursorColor: p.accent,
+            onSubmitted: (_) => _submit(),
+            decoration: slInput(
+              context,
+              hint: 'Kata sandi',
+              icon: Icons.lock_outline_rounded,
+              suffix: IconButton(
                 onPressed: () => setState(() => _hide = !_hide),
-                icon: Icon(_hide
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined),
+                icon: Icon(
+                  _hide
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: p.textDim,
+                ),
               ),
             ),
           ),
         ],
         if (_error != null) ...[
           const SizedBox(height: 12),
-          Text(_error!,
-              style: MobileText.caption.copyWith(color: MobileColors.denied)),
+          Text(_error!, style: p.caption.copyWith(color: p.danger)),
         ],
         const SizedBox(height: 24),
-        SizedBox(
-          height: 56,
-          child: ElevatedButton(
-            onPressed: _loading ? null : _submit,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: MobileColors.softBlue,
-              foregroundColor: MobileColors.bgTop,
-              shape: const StadiumBorder(),
-              textStyle:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            child: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2.5, color: MobileColors.bgTop),
-                  )
-                : const Text('Masuk'),
-          ),
-        ),
+        SLPrimaryButton(label: 'Masuk', loading: _loading, onPressed: _submit),
       ],
     );
   }
@@ -235,49 +224,35 @@ class _RoleCard extends StatelessWidget {
   final String title;
   final String desc;
   final VoidCallback onTap;
-  const _RoleCard(
-      {required this.icon,
-      required this.title,
-      required this.desc,
-      required this.onTap});
+  const _RoleCard({
+    required this.icon,
+    required this.title,
+    required this.desc,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: MobileColors.card,
-      borderRadius: BorderRadius.circular(28),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(28),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: MobileColors.softBlue.withAlpha(36),
-                ),
-                child: Icon(icon, color: MobileColors.softBlue, size: 26),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: MobileText.title.copyWith(fontSize: 17)),
-                    const SizedBox(height: 3),
-                    Text(desc, style: MobileText.caption),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded,
-                  color: MobileColors.textDim),
-            ],
+    final p = context.sl;
+    return SLGlass(
+      onTap: onTap,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          SLIconCircle(icon, size: 48),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: p.title),
+                const SizedBox(height: 2),
+                Text(desc, style: p.caption),
+              ],
+            ),
           ),
-        ),
+          Icon(Icons.chevron_right_rounded, color: p.textDim),
+        ],
       ),
     );
   }

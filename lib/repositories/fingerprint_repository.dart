@@ -134,21 +134,12 @@ class FingerprintRepository {
         );
       }
 
-      final configUpdate = <String, dynamic>{
-        'activeBatchId': batchId,
-        'activeSantriId': idSantri,
-        'idLocker': idLocker,
-        'idPerangkat': idPerangkat,
-        'remoteCommand': remoteCommand,
-        'resetCommand': resetCommand,
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      transaction.set(
-        configRef,
-        configUpdate,
-        SetOptions(merge: true),
-      );
+      // Jangan mengaktifkan pemilik/batch di sini.
+      // ESP32 baru mengisi activeBatchId dan activeSantriId setelah:
+      // 1) lima template berhasil disimpan di sensor,
+      // 2) lima mapping berhasil ditulis ke Firestore.
+      // Dengan demikian konfigurasi locker tidak mengklaim pemilik baru
+      // sebelum proses enrollment benar-benar berhasil.
     });
 
     // 5. Kirim perintah enrollment ke ESP32.

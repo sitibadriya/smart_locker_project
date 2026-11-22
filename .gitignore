@@ -17,3 +17,23 @@ build/web/
 # System files
 .DS_Store
 Thumbs.db
+# Kotlin / Android temporary files
+android/.gradle/
+android/.kotlin/
+android/local.properties
+
+# Node.js dependencies
+node_modules/
+functions/node_modules/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+serviceAccountKey*.json
+*-service-account*.json
+firebase-adminsdk*.json
+
+# Temporary logs
+*.log
+

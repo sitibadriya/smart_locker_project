@@ -1,33 +1,43 @@
-import 'package:flutter/material.dart';
-import '../../../core/theme/mobile_colors.dart';
-import '../../../core/theme/mobile_text_styles.dart';
-import '../../../widgets/mobile/door_illustration.dart';
-import '../../../widgets/mobile/mobile_lock_state.dart';
-import '../../../widgets/mobile/slide_to_unlock.dart';
+import 'package:flutter/material.dart' hide LockState;
 
-/// Tampilan Beranda (murni UI, tanpa akses Firebase).
-/// Layar lama (mobile_dashboard / mobile_home) membungkus widget ini dan
-/// mengisi parameter dari stream/provider yang SUDAH ada.
+import '../../../core/theme/sl_palette.dart';
+import '../../../widgets/mobile/mobile_controls.dart';
+import '../../../widgets/sl/locker_art.dart';
+import '../../../widgets/sl/sl_kit.dart';
+
+/// Tampilan Beranda mobile (murni UI, tanpa akses Firebase).
+///
+/// Prinsip: satu layar, satu tujuan. Yang utama (status + tombol buka) ada di
+/// tengah dan besar; fingerprint, riwayat, dan peringatan dipindah menjadi
+/// daftar tautan di bawahnya. Saat HP mendatar (lebar >= 600) tata letak
+/// disusun ulang menjadi dua kolom, bukan sekadar diperkecil.
+///
+/// Status terbuka/tertutup berasal dari sensor pintu (statusPintu); tidak ada
+/// hitung mundur kunci di aplikasi.
 class MobileBerandaView extends StatelessWidget {
   final String title;
-  final List<String> lockerLabels; // mis. ['L01', 'L02']
+  final List<String> lockerLabels;
   final int selectedIndex;
   final ValueChanged<int> onSelectLocker;
 
-  final MobileLockState state;
-  final bool? online; // null = status online tidak diketahui
-  final String deviceName; // mis. 'ESP32'
-  final String? ownerName; // null = locker kosong
+  final LockState state;
+  final bool? online;
+  final String deviceName;
+  final String? ownerName;
 
+  /// Dipanggil setelah admin mengonfirmasi buka locker (remote unlock).
   final Future<void> Function() onUnlock;
-  final VoidCallback? onRelock;
   final bool canUnlock; // false untuk Sarpras (mode pantau)
 
-  final VoidCallback? onFingerprint; // null = tile disembunyikan (Sarpras)
+  final String fingerprintText; // mis. '5 / 5'
+  final int? allowedCount;
+  final int? deniedCount;
+
+  final VoidCallback? onFingerprint; // null = hanya info (Sarpras)
   final VoidCallback onHistory;
 
   final int unreadCount;
-  final VoidCallback? onBell; // null = lonceng disembunyikan
+  final VoidCallback? onBell;
   final VoidCallback? onCardTap;
 
   const MobileBerandaView({
@@ -41,8 +51,10 @@ class MobileBerandaView extends StatelessWidget {
     this.deviceName = 'ESP32',
     this.ownerName,
     required this.onUnlock,
-    this.onRelock,
     this.canUnlock = true,
+    this.fingerprintText = '-',
+    this.allowedCount,
+    this.deniedCount,
     this.onFingerprint,
     required this.onHistory,
     this.unreadCount = 0,
@@ -52,123 +64,190 @@ class MobileBerandaView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    final p = context.sl;
+    final id = lockerLabels[selectedIndex];
+    final open = state == LockState.open;
+
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 600;
+      final artH = (wide ? c.maxHeight * 0.50 : c.maxHeight * 0.26)
+          .clamp(110.0, 210.0)
+          .toDouble();
+
+      final topBar = Row(
         children: [
-          _Header(title: title, unread: unreadCount, onBell: onBell),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: lockerLabels.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => _LockerChip(
-                label: lockerLabels[i],
-                selected: i == selectedIndex,
-                onTap: () => onSelectLocker(i),
+          Expanded(
+            child: SizedBox(
+              height: kMobileTap,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: lockerLabels.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (_, i) => MobileChip(
+                  label: lockerLabels[i],
+                  selected: i == selectedIndex,
+                  onTap: () => onSelectLocker(i),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: onCardTap,
-            child: _MainCard(
-              state: state,
-              online: online,
-              deviceName: deviceName,
-              ownerName: ownerName,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SlideToUnlock(
-            key: ValueKey(lockerLabels[selectedIndex]),
-            enabled: canUnlock,
-            onUnlock: onUnlock,
-            onRelock: onRelock,
-          ),
-          const SizedBox(height: 16),
-          Row(
+          if (onBell != null) _Bell(unread: unreadCount, onTap: onBell!),
+        ],
+      );
+
+      final header = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$title $id', maxLines: 2, style: p.h1),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (onFingerprint != null) ...[
-                Expanded(
-                  child: _ActionTile(
-                    icon: Icons.fingerprint_rounded,
-                    label: 'Fingerprint',
-                    onTap: onFingerprint!,
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: _ActionTile(
-                  icon: Icons.history_rounded,
-                  label: 'Riwayat',
-                  onTap: onHistory,
+              MobileLockPill(state),
+              if (online != null) _OnlineBadge(online: online!, name: deviceName),
+            ],
+          ),
+        ],
+      );
+
+      // Ilustrasi hanya visual status, bukan navigasi ke menu Locker.
+      final art = Column(
+        children: [
+          Center(child: LockerArt(open: open, height: artH)),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.person_outline_rounded, size: 18, color: p.dimAA),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  ownerName ?? 'Belum ada pemilik',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: p.label.copyWith(color: p.dimAA, fontSize: 14),
                 ),
               ),
             ],
           ),
         ],
-      ),
-    );
+      );
+
+      final Widget control;
+      if (!canUnlock) {
+        control = const MobileInfoPanel(
+          icon: Icons.visibility_outlined,
+          title: 'Mode pantau',
+          subtitle: 'Akun ini hanya dapat melihat status locker.',
+        );
+      } else if (open) {
+        control = MobileInfoPanel(
+          icon: Icons.lock_open_rounded,
+          color: p.okAA,
+          title: 'Pintu sedang terbuka',
+          subtitle: 'Tutup pintu untuk mengunci otomatis.',
+        );
+      } else {
+        control = MobileUnlockButton(onPressed: onUnlock);
+      }
+
+      final links = MobileLinkList(items: [
+        MobileLinkItem(
+          icon: Icons.fingerprint_rounded,
+          title: 'Fingerprint',
+          value: fingerprintText,
+          onTap: onFingerprint,
+        ),
+        MobileLinkItem(
+          icon: Icons.history_rounded,
+          title: 'Riwayat',
+          value: allowedCount == null ? '-' : '$allowedCount diizinkan',
+          onTap: onHistory,
+        ),
+        MobileLinkItem(
+          icon: (deniedCount ?? 0) > 0
+              ? Icons.gpp_maybe_outlined
+              : Icons.notifications_none_rounded,
+          title: 'Peringatan',
+          value: deniedCount == null ? '-' : '$deniedCount ditolak',
+          color: (deniedCount ?? 0) > 0 ? p.dangerAA : null,
+          onTap: onBell ?? onHistory,
+        ),
+      ]);
+
+      if (wide) {
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          children: [
+            topBar,
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [header, const SizedBox(height: 10), art],
+                  ),
+                ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Column(
+                    children: [
+                      control,
+                      const SizedBox(height: 24),
+                      links,
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      }
+
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        children: [
+          topBar,
+          const SizedBox(height: 14),
+          header,
+          const SizedBox(height: 12),
+          art,
+          const SizedBox(height: 20),
+          control,
+          const SizedBox(height: 28),
+          links,
+        ],
+      );
+    });
   }
 }
 
-class _Header extends StatelessWidget {
-  final String title;
-  final int unread;
-  final VoidCallback? onBell;
-  const _Header({required this.title, required this.unread, required this.onBell});
+class _OnlineBadge extends StatelessWidget {
+  final bool online;
+  final String name;
+  const _OnlineBadge({required this.online, required this.name});
 
   @override
   Widget build(BuildContext context) {
+    final p = context.sl;
+    final c = online ? p.okAA : p.dangerAA;
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: MobileText.display),
-        const Spacer(),
-        if (onBell != null)
-        Semantics(
-          button: true,
-          label: unread > 0 ? 'Notifikasi, $unread belum dibaca' : 'Notifikasi',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onBell,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: MobileColors.card.withAlpha(170),
-                    ),
-                    child: const Icon(Icons.notifications_rounded, size: 22),
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      top: 6,
-                      right: 8,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: MobileColors.denied,
-                          shape: BoxShape.circle,
-                          border:
-                              Border.all(color: MobileColors.bgTop, width: 2),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+        Icon(online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+            size: 17, color: c),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            online ? 'Online · $name' : 'Offline · $name',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: p.caption
+                .copyWith(color: c, fontWeight: FontWeight.w700, fontSize: 13),
           ),
         ),
       ],
@@ -176,161 +255,61 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _LockerChip extends StatelessWidget {
-  final String label;
-  final bool selected;
+class _Bell extends StatelessWidget {
+  final int unread;
   final VoidCallback onTap;
-  const _LockerChip(
-      {required this.label, required this.selected, required this.onTap});
+  const _Bell({required this.unread, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? MobileColors.softBlue
-              : MobileColors.card.withAlpha(150),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Text(
-          label,
-          style: MobileText.body.copyWith(
-            fontWeight: FontWeight.w700,
-            color: selected ? MobileColors.bgTop : MobileColors.textDim,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MainCard extends StatelessWidget {
-  final MobileLockState state;
-  final bool? online;
-  final String deviceName;
-  final String? ownerName;
-  const _MainCard({
-    required this.state,
-    required this.online,
-    required this.deviceName,
-    required this.ownerName,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dot = online == null
-        ? MobileColors.textDim
-        : (online! ? MobileColors.open : MobileColors.denied);
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: MobileColors.card,
-        borderRadius: BorderRadius.circular(36),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(90),
-            blurRadius: 30,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: Text(
-                    state.label,
-                    key: ValueKey(state),
-                    style: MobileText.status.copyWith(color: state.color),
-                  ),
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    online == null
-                        ? deviceName
-                        : (online! ? 'Online · $deviceName' : 'Offline · $deviceName'),
-                    style: MobileText.caption,
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          DoorIllustration(state: state),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: Colors.white.withAlpha(18),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.person_rounded,
-                    size: 16, color: MobileColors.softBlue),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    ownerName ?? 'Kosong',
-                    overflow: TextOverflow.ellipsis,
-                    style: MobileText.body.copyWith(fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  const _ActionTile(
-      {required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
+    final p = context.sl;
     return Semantics(
       button: true,
-      label: label,
+      label: unread > 0 ? 'Notifikasi, $unread belum dibaca' : 'Notifikasi',
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          height: 96,
-          decoration: BoxDecoration(
-            color: MobileColors.card.withAlpha(170),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withAlpha(16)),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+        child: SizedBox(
+          width: 60,
+          height: 52,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              Icon(icon, size: 30, color: MobileColors.softBlue),
-              const SizedBox(height: 8),
-              Text(label, style: MobileText.label),
+              Container(
+                width: kMobileTap,
+                height: kMobileTap,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: p.surfaceSolid,
+                  border: Border.all(color: p.border),
+                ),
+                child: Icon(Icons.notifications_none_rounded,
+                    size: 24, color: p.text),
+              ),
+              if (unread > 0)
+                Positioned(
+                  top: 0,
+                  right: 4,
+                  child: Container(
+                    constraints:
+                        const BoxConstraints(minWidth: 20, minHeight: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: p.dangerAA,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.surfaceSolid, width: 2),
+                    ),
+                    child: Text(
+                      unread > 9 ? '9+' : '$unread',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

@@ -6,8 +6,8 @@ class MobileColors {
   MobileColors._();
 
   // Latar
-  static const Color bgTop = Color(0xFF09163A);
-  static const Color bgBottom = Color(0xFF050B1D);
+  static const Color bgTop = Color(0xFF121826);
+  static const Color bgBottom = Color(0xFF0B1220);
 
   static const LinearGradient background = LinearGradient(
     begin: Alignment.topCenter,
@@ -16,8 +16,8 @@ class MobileColors {
   );
 
   // Permukaan
-  static const Color card = Color(0xFF16306F);
-  static const Color dock = Color(0xFF0F2250);
+  static const Color card = Color(0xFF1E293B);
+  static const Color dock = Color(0xFF121C2D);
 
   // Transparansi card
   static const Color card70 = Color(0xB3FFFFFF);

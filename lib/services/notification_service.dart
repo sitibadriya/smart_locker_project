@@ -39,7 +39,7 @@ class NotificationService {
   static const String warningChannel = 'smart_locker_alerts';
   static const String dangerChannel = 'smart_locker_alerts';
 
-  static const String deviceCollection = 'notification-devices';
+  static const String deviceCollection = 'python-notification-devices';
 
   static bool _initialized = false;
   static bool _listenersRegistered = false;
@@ -110,7 +110,7 @@ class NotificationService {
     return FirebaseMessaging.instance.getNotificationSettings();
   }
 
-  /// Simpan token ke notification-devices.
+  /// Simpan token ke python-notification-devices (khusus pengirim Python).
   /// Document ID memakai token FCM.
   static Future<void> saveFcmToken(
     String token, {

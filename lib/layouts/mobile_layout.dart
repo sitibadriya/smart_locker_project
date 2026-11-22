@@ -4,8 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/theme/mobile_colors.dart';
-import '../core/theme/mobile_theme.dart';
+import '../widgets/sl/sl_background.dart';
 import '../repositories/locker_repository.dart';
 import '../services/notification_service.dart';
 import '../widgets/mobile/mobile_dock.dart';
@@ -77,6 +76,10 @@ class _MobileLayoutState extends State<MobileLayout> {
   /// Halaman dibangun saat pertama dibuka (bukan semuanya sekaligus),
   /// lalu dipertahankan agar posisi scroll dan input tidak hilang.
   final Set<_Page> _visited = {_Page.beranda};
+
+  /// Dipertahankan agar halaman tidak dibangun ulang (dan data/scroll tidak
+  /// hilang) saat HP diputar dan navigasi berpindah dock <-> rail.
+  final GlobalKey _pagesKey = GlobalKey();
 
   // Notifikasi dalam aplikasi: akses DITOLAK dari stream locker-activity.
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _activitySub;
@@ -210,12 +213,7 @@ class _MobileLayoutState extends State<MobileLayout> {
   }
 
   Widget _themed(Widget child) {
-    return Theme(
-      data: MobileTheme.dark,
-      child: MobileBackground(
-        child: Material(type: MaterialType.transparency, child: child),
-      ),
-    );
+    return Material(type: MaterialType.transparency, child: child);
   }
 
   Widget _pageFor(_Page p) {
@@ -235,7 +233,7 @@ class _MobileLayoutState extends State<MobileLayout> {
                   _lockerRepository.sendRemoteUnlockCommand),
         );
       case _Page.locker:
-        // Sarpras (mode pantau): tanpa tambah/edit/hapus/kosongkan.
+        // Sarpras (mode pantau): tanpa tambah/edit/hapus/reset pemilik.
         return MobileLockerScreen(
           canManageOwner: !_sarpras,
           canEdit: !_sarpras,
@@ -250,6 +248,7 @@ class _MobileLayoutState extends State<MobileLayout> {
           userName: _session!.name,
           userEmail: _session!.email,
           roleLabel: _session!.role.label,
+          onNotifikasi: () => _open(_Page.notifikasi),
           onFingerprint: _sarpras ? null : () => _open(_Page.fingerprint),
           onSistem: () => _open(_Page.sistem),
           onLogout: _logout,
@@ -268,12 +267,14 @@ class _MobileLayoutState extends State<MobileLayout> {
     final session = _session;
 
     if (session == null) {
-      return Scaffold(
-        backgroundColor: MobileColors.bgBottom,
-        body: _themed(
-          MobileLoginScreen(
-            onSignedIn: _startSession,
-            onSignIn: widget.onSignIn,
+      return SLBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: _themed(
+            MobileLoginScreen(
+              onSignedIn: _startSession,
+              onSignIn: widget.onSignIn,
+            ),
           ),
         ),
       );
@@ -282,27 +283,54 @@ class _MobileLayoutState extends State<MobileLayout> {
     final current = _sub ?? _tab;
     final dockIndex = _dockTabs.indexOf(_tab);
 
+    final items = MobileDock.defaultItems(withSantri: !_sarpras);
+    final idx = dockIndex < 0 ? 0 : dockIndex;
+
+    final pages = IndexedStack(
+      key: _pagesKey,
+      index: _Page.values.indexOf(current),
+      children: [
+        for (final p in _Page.values) _themed(_pageFor(p)),
+      ],
+    );
+
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
         if (!didPop) _onSystemBack();
       },
-      child: Scaffold(
-        backgroundColor: MobileColors.bgBottom,
-        body: SafeArea(
-          bottom: false,
-          child: IndexedStack(
-            index: _Page.values.indexOf(current),
-            children: [
-              for (final p in _Page.values) _themed(_pageFor(p)),
-            ],
-          ),
-        ),
-        bottomNavigationBar: MobileDock(
-          items: MobileDock.defaultItems(withSantri: !_sarpras),
-          currentIndex: dockIndex < 0 ? 0 : dockIndex,
-          onTap: _selectTab,
-        ),
+      child: SLBackground(
+        child: LayoutBuilder(builder: (context, c) {
+          // Lebar >= 600 (HP mendatar / tablet): navigasi samping.
+          // Sempit (HP tegak): dock bawah.
+          final wide = c.maxWidth >= 600;
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              bottom: wide,
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MobileRail(
+                          items: items,
+                          currentIndex: idx,
+                          onTap: _selectTab,
+                        ),
+                        Expanded(child: pages),
+                      ],
+                    )
+                  : pages,
+            ),
+            bottomNavigationBar: wide
+                ? null
+                : MobileDock(
+                    items: items,
+                    currentIndex: idx,
+                    onTap: _selectTab,
+                  ),
+          );
+        }),
       ),
     );
   }

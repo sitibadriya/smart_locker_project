@@ -8,8 +8,8 @@ class MobileText {
   static const TextStyle display = TextStyle(
     fontSize: 30,
     fontWeight: FontWeight.w800,
-    height: 1.1,
-    letterSpacing: -0.5,
+    height: 1.25,
+    letterSpacing: 0.1,
     color: MobileColors.text,
   );
 
@@ -23,8 +23,8 @@ class MobileText {
   static const TextStyle status = TextStyle(
     fontSize: 34,
     fontWeight: FontWeight.w800,
-    height: 1.05,
-    letterSpacing: -0.8,
+    height: 1.2,
+    letterSpacing: 0.1,
   );
 
   static const TextStyle body = TextStyle(

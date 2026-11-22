@@ -1,44 +1,50 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
-class RiwayatScreen extends StatelessWidget {
+class RiwayatScreen extends StatefulWidget {
   const RiwayatScreen({super.key});
 
-  static const Color navy = Color(0xFF0B1F3A);
-  static const Color navyLight = Color(0xFF163E6D);
-  static const Color background = Color(0xFFF4F7FB);
-  static const Color teal = Color(0xFF00897B);
-  static const Color green = Color(0xFF2E7D32);
-  static const Color red = Color(0xFFC62828);
-  static const Color darkText = Color(0xFF172033);
-  static const Color grey = Color(0xFF6B7280);
-  static const Color border = Color(0xFFE7ECF3);
+  @override
+  State<RiwayatScreen> createState() => _RiwayatScreenState();
+}
+
+class _RiwayatScreenState extends State<RiwayatScreen> {
+  // Mengikuti tampilan Web: konten terang, card putih, aksen navy dan teal.
+  static const Color _background = Color(0xFFF4F7FB);
+  static const Color _navy = Color(0xFF0B1F3A);
+  static const Color _teal = Color(0xFF00897B);
+  static const Color _text = Color(0xFF172033);
+  static const Color _secondaryText = Color(0xFF6B7280);
+  static const Color _border = Color(0xFFE7ECF3);
+  static const Color _green = Color(0xFF159B69);
+  static const Color _red = Color(0xFFE05252);
+
+  String _selectedLocker = 'Semua Locker';
+  String _selectedStatus = 'Semua';
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: background,
-      appBar: AppBar(
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          'Riwayat Akses',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
-        ),
-      ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    return ColoredBox(
+      color: _background,
+      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('locker-activity')
             .orderBy('waktu', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(child: Text('Gagal memuat riwayat akses.'));
+            return const Center(
+              child: Text(
+                'Gagal memuat riwayat akses.',
+                style: TextStyle(color: _text),
+              ),
+            );
           }
 
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: navy));
+            return const Center(
+              child: CircularProgressIndicator(color: _navy),
+            );
           }
 
           final docs = snapshot.data?.docs ?? [];
@@ -46,126 +52,280 @@ class RiwayatScreen extends StatelessWidget {
           final diizinkan = docs
               .where((doc) => doc.data()['hasilAkses'] == 'DIIZINKAN')
               .length;
+          final ditolak =
+              docs.where((doc) => doc.data()['hasilAkses'] == 'DITOLAK').length;
 
-          final ditolak = docs
-              .where((doc) => doc.data()['hasilAkses'] == 'DITOLAK')
-              .length;
+          final lockers = docs
+              .map((doc) => (doc.data()['idLocker'] ?? '').toString().trim())
+              .where((id) => id.isNotEmpty && id != '-')
+              .toSet()
+              .toList()
+            ..sort();
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 22, 18, 28),
-            children: [
-              // Header ringkas
-              const Text(
-                'Aktivitas Locker',
-                style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
-                  color: navy,
+          final selectedLocker = lockers.contains(_selectedLocker)
+              ? _selectedLocker
+              : 'Semua Locker';
+
+          final filteredDocs = docs.where((doc) {
+            final data = doc.data();
+            final locker = (data['idLocker'] ?? '').toString();
+            final status = (data['hasilAkses'] ?? '').toString();
+
+            if (selectedLocker != 'Semua Locker' && locker != selectedLocker) {
+              return false;
+            }
+            if (_selectedStatus == 'Diizinkan' && status != 'DIIZINKAN') {
+              return false;
+            }
+            if (_selectedStatus == 'Ditolak' && status != 'DITOLAK') {
+              return false;
+            }
+            return true;
+          }).toList();
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 900;
+              final horizontalPadding = isWide ? 28.0 : 18.0;
+
+              return ListView(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  26,
+                  horizontalPadding,
+                  32,
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Pantau catatan akses locker santri.',
-                style: TextStyle(fontSize: 13, color: grey),
-              ),
-
-              const SizedBox(height: 22),
-
-              // Ringkasan statistik
-              Row(
                 children: [
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.check_circle_outline_rounded,
-                      label: 'Diizinkan',
-                      value: '$diizinkan',
-                      accent: green,
-                      iconBackground: const Color(0xFFE5F3E9),
+                  const Text(
+                    'Aktivitas Locker',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.cancel_outlined,
-                      label: 'Ditolak',
-                      value: '$ditolak',
-                      accent: red,
-                      iconBackground: const Color(0xFFFFEAEA),
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Pantau dan telusuri catatan akses locker santri.',
+                    style: TextStyle(
+                      color: _secondaryText,
+                      fontSize: 14,
+                      height: 1.5,
                     ),
                   ),
-                ],
-              ),
+                  const SizedBox(height: 22),
 
-              const SizedBox(height: 28),
-
-              // Judul daftar
-              Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: teal,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  const Expanded(
-                    child: Text(
-                      'Aktivitas Terbaru',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: navy,
+                  // Ringkasan statistik menggunakan card putih seperti halaman Web lain.
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.check_circle_outline_rounded,
+                          label: 'Diizinkan',
+                          value: '$diizinkan',
+                          accent: _green,
+                          iconBackground: const Color(0xFFE8F6EF),
+                        ),
                       ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.cancel_outlined,
+                          label: 'Ditolak',
+                          value: '$ditolak',
+                          accent: _red,
+                          iconBackground: const Color(0xFFFFEEEE),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+
+                  // Kedua filter dapat dikombinasikan.
+                  if (isWide)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildLockerFilter(
+                            lockers,
+                            selectedLocker,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(child: _buildStatusFilter()),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        _buildLockerFilter(lockers, selectedLocker),
+                        const SizedBox(height: 12),
+                        _buildStatusFilter(),
+                      ],
                     ),
+                  const SizedBox(height: 26),
+
+                  Row(
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: _teal,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Aktivitas Terbaru',
+                          style: TextStyle(
+                            color: _text,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${filteredDocs.length} catatan',
+                        style: const TextStyle(
+                          color: _secondaryText,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    '${docs.length} catatan',
-                    style: const TextStyle(fontSize: 12, color: grey),
-                  ),
+                  const SizedBox(height: 14),
+
+                  if (filteredDocs.isEmpty)
+                    const _EmptyHistory()
+                  else
+                    ...filteredDocs.map(
+                      (doc) => _HistoryCard(data: doc.data()),
+                    ),
                 ],
-              ),
-
-              const SizedBox(height: 14),
-
-              if (docs.isEmpty)
-                const _EmptyHistory()
-              else
-                ...docs.map((doc) => _historyCard(doc.data())),
-            ],
+              );
+            },
           );
         },
       ),
     );
   }
 
-  static Widget _statCard({
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color accent,
-    required Color iconBackground,
-  }) {
+  Widget _buildLockerFilter(List<String> lockers, String selectedLocker) {
+    return _FilterField(
+      label: 'Locker',
+      icon: Icons.meeting_room_outlined,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('locker-$selectedLocker-${lockers.length}'),
+        initialValue: selectedLocker,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
+        dropdownColor: Colors.white,
+        style: const TextStyle(
+          color: _text,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded,
+            color: _secondaryText),
+        items: [
+          const DropdownMenuItem(
+            value: 'Semua Locker',
+            child: Text('Semua Locker'),
+          ),
+          ...lockers.map(
+            (id) => DropdownMenuItem(value: id, child: Text(id)),
+          ),
+        ],
+        onChanged: (value) {
+          setState(() => _selectedLocker = value ?? 'Semua Locker');
+        },
+      ),
+    );
+  }
+
+  Widget _buildStatusFilter() {
+    return _FilterField(
+      label: 'Status',
+      icon: Icons.filter_list_rounded,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('status-$_selectedStatus'),
+        initialValue: _selectedStatus,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
+        dropdownColor: Colors.white,
+        style: const TextStyle(
+          color: _text,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded,
+            color: _secondaryText),
+        items: const [
+          DropdownMenuItem(value: 'Semua', child: Text('Semua')),
+          DropdownMenuItem(value: 'Diizinkan', child: Text('Diizinkan')),
+          DropdownMenuItem(value: 'Ditolak', child: Text('Ditolak')),
+        ],
+        onChanged: (value) {
+          setState(() => _selectedStatus = value ?? 'Semua');
+        },
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.accent,
+    required this.iconBackground,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color accent;
+  final Color iconBackground;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
+        border: Border.all(color: const Color(0xFFE7ECF3)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x080B1F3A),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: iconBackground,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: accent, size: 23),
           ),
-          const SizedBox(width: 11),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,13 +333,21 @@ class RiwayatScreen extends StatelessWidget {
                 Text(
                   value,
                   style: const TextStyle(
+                    color: Color(0xFF172033),
                     fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                    color: navy,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(label, style: const TextStyle(fontSize: 11, color: grey)),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Color(0xFF6B7280),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ],
             ),
           ),
@@ -187,8 +355,68 @@ class RiwayatScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  static Widget _historyCard(Map<String, dynamic> data) {
+class _FilterField extends StatelessWidget {
+  const _FilterField({
+    required this.label,
+    required this.icon,
+    required this.child,
+  });
+
+  final String label;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE7ECF3)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: const Color(0xFF64748B)),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, top: 3),
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: Color(0xFF6B7280),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({required this.data});
+
+  final Map<String, dynamic> data;
+
+  static const Color _text = Color(0xFF172033);
+  static const Color _secondaryText = Color(0xFF6B7280);
+  static const Color _teal = Color(0xFF00897B);
+
+  @override
+  Widget build(BuildContext context) {
     final hasil = (data['hasilAkses'] ?? '').toString();
     final isAllowed = hasil == 'DIIZINKAN';
     final isDenied = hasil == 'DITOLAK';
@@ -205,57 +433,63 @@ class RiwayatScreen extends StatelessWidget {
     final tanggalTeks = tanggal == null
         ? 'Waktu tidak tersedia'
         : '${tanggal.day.toString().padLeft(2, '0')} '
-              '${_namaBulan(tanggal.month)} ${tanggal.year}';
+            '${_namaBulan(tanggal.month)} ${tanggal.year}';
 
     final jamTeks = tanggal == null
         ? ''
         : '${tanggal.hour.toString().padLeft(2, '0')}:'
-              '${tanggal.minute.toString().padLeft(2, '0')}';
+            '${tanggal.minute.toString().padLeft(2, '0')}';
 
     final warnaStatus = isAllowed
-        ? green
+        ? const Color(0xFF159B69)
         : isDenied
-        ? red
-        : grey;
+            ? const Color(0xFFE05252)
+            : _secondaryText;
 
     final latarStatus = isAllowed
-        ? const Color(0xFFE5F3E9)
+        ? const Color(0xFFE8F6EF)
         : isDenied
-        ? const Color(0xFFFFEAEA)
-        : const Color(0xFFF0F2F5);
+            ? const Color(0xFFFFEEEE)
+            : const Color(0xFFF0F2F5);
 
     final teksStatus = isAllowed
         ? 'Diizinkan'
         : isDenied
-        ? 'Ditolak'
-        : 'Tidak diketahui';
+            ? 'Ditolak'
+            : 'Tidak diketahui';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7ECF3)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x070B1F3A),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Identitas santri dan status
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 45,
-                height: 45,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF0F8),
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
                   Icons.fingerprint_rounded,
-                  color: navyLight,
-                  size: 27,
+                  color: Color(0xFF42658F),
+                  size: 26,
                 ),
               ),
               const SizedBox(width: 12),
@@ -266,21 +500,28 @@ class RiwayatScreen extends StatelessWidget {
                     Text(
                       nama,
                       style: const TextStyle(
-                        color: darkText,
+                        color: _text,
                         fontSize: 14,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 5),
                     Text(
                       '$tanggalTeks${jamTeks.isNotEmpty ? ' • $jamTeks' : ''}',
-                      style: const TextStyle(color: grey, fontSize: 11),
+                      style: const TextStyle(
+                        color: _secondaryText,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: latarStatus,
                   borderRadius: BorderRadius.circular(8),
@@ -289,93 +530,67 @@ class RiwayatScreen extends StatelessWidget {
                   teksStatus,
                   style: TextStyle(
                     color: warnaStatus,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ],
           ),
-
-          const SizedBox(height: 16),
-          const Divider(height: 1, color: border),
-          const SizedBox(height: 13),
-
-          // Informasi locker dan fingerprint
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(height: 1, color: Color(0xFFE7ECF3)),
+          ),
           Row(
             children: [
               Expanded(
-                child: _detailItem(
-                  Icons.meeting_room_outlined,
-                  'Locker',
-                  locker,
+                child: _DetailItem(
+                  icon: Icons.meeting_room_outlined,
+                  label: 'Locker',
+                  value: locker,
                 ),
               ),
               Expanded(
-                child: _detailItem(
-                  Icons.fingerprint_rounded,
-                  'Fingerprint',
-                  fingerprint,
+                child: _DetailItem(
+                  icon: Icons.fingerprint_rounded,
+                  label: 'Fingerprint',
+                  value: fingerprint,
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 13),
-
-          // Keterangan singkat
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.info_outline_rounded, size: 16, color: teal),
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: _teal,
+              ),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
                   keterangan,
                   style: const TextStyle(
+                    color: _secondaryText,
                     fontSize: 12,
-                    color: grey,
-                    height: 1.45,
+                    height: 1.5,
                   ),
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 9),
-
           Text(
             'ID Santri: $idSantri',
-            style: const TextStyle(color: grey, fontSize: 11),
+            style: const TextStyle(
+              color: _secondaryText,
+              fontSize: 11,
+            ),
           ),
         ],
       ),
-    );
-  }
-
-  static Widget _detailItem(IconData icon, String label, String value) {
-    return Row(
-      children: [
-        Icon(icon, size: 17, color: teal),
-        const SizedBox(width: 7),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: grey)),
-              const SizedBox(height: 3),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: darkText,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -398,6 +613,51 @@ class RiwayatScreen extends StatelessWidget {
   }
 }
 
+class _DetailItem extends StatelessWidget {
+  const _DetailItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: const Color(0xFF00897B)),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF6B7280),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: Color(0xFF172033),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _EmptyHistory extends StatelessWidget {
   const _EmptyHistory();
 
@@ -405,28 +665,31 @@ class _EmptyHistory extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE7ECF3)),
       ),
       child: const Column(
         children: [
-          Icon(Icons.history_rounded, size: 48, color: Color(0xFF9AA8BC)),
+          Icon(
+            Icons.history_rounded,
+            size: 46,
+            color: Color(0xFF94A3B8),
+          ),
           SizedBox(height: 14),
           Text(
             'Belum Ada Aktivitas',
             style: TextStyle(
               color: Color(0xFF172033),
               fontSize: 16,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
             ),
           ),
           SizedBox(height: 7),
           Text(
-            'Riwayat akses akan muncul otomatis '
-            'setelah ada aktivitas fingerprint.',
+            'Riwayat akses akan muncul otomatis setelah ada aktivitas fingerprint.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Color(0xFF6B7280),

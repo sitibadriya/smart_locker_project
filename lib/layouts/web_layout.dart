@@ -1,15 +1,30 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/app_colors.dart';
+import '../core/theme/sl_palette.dart';
+import '../core/theme/theme_controller.dart';
+import '../services/auth_service.dart';
+import '../services/notification_service.dart';
 import '../screens/web/dashboard/web_dashboard_screen.dart';
-import '../screens/web/santri/web_santri_screen.dart';
-import '../screens/web/locker/web_locker_screen.dart';
 import '../screens/web/fingerprint/web_fingerprint_screen.dart';
+import '../screens/web/locker/web_locker_screen.dart';
 import '../screens/web/riwayat/web_riwayat_screen.dart';
+import '../screens/web/santri/web_santri_screen.dart';
 import '../screens/web/system/web_system_screen.dart';
+import '../widgets/sl/sl_background.dart';
+import '../widgets/sl/sl_dialogs.dart';
+
+class _Nav {
+  final String title;
+  final String? sidebarTitle;
+  final IconData icon;
+  final Widget page;
+  const _Nav(this.title, this.icon, this.page, {this.sidebarTitle});
+}
 
 class WebLayout extends StatefulWidget {
-  const WebLayout({super.key});
+  final AppUserProfile profile;
+
+  const WebLayout({super.key, required this.profile});
 
   @override
   State<WebLayout> createState() => _WebLayoutState();
@@ -17,115 +32,235 @@ class WebLayout extends StatefulWidget {
 
 class _WebLayoutState extends State<WebLayout> {
   int selectedIndex = 0;
+  bool _registeringNotifications = false;
 
-  final List<String> titles = const [
-    'Dashboard',
-    'Data Santri',
-    'Manajemen Locker',
-    'Fingerprint',
-    'Riwayat Akses',
-    'Status Sistem',
-  ];
+  static const String _vapidKey =
+      'BK20WcgvslOWcyrDr_5CLoDVRZPyahSWlYGgNQBGr4tmDD-7a97-SdXSEjEILxRdHVgMGG2lj3r3RJo7SOqPfZQ';
 
-  final List<Widget> pages = const [
-    WebDashboardScreen(),
-    WebSantriScreen(),
-    WebLockerScreen(),
-    WebFingerprintScreen(),
-    WebRiwayatScreen(),
-    WebSystemScreen(),
-  ];
+  bool get _isSarpras => widget.profile.role == AppRole.sarpras;
 
-  final List<IconData> icons = const [
-    Icons.dashboard_rounded,
-    Icons.people_alt_rounded,
-    Icons.inventory_2_rounded,
-    Icons.fingerprint_rounded,
-    Icons.history_rounded,
-    Icons.monitor_heart_rounded,
-  ];
+  late final List<_Nav> _items = _isSarpras
+      ? const [
+          _Nav('Monitoring Locker', Icons.meeting_room_outlined,
+              WebLockerScreen(isSarpras: true)),
+          _Nav('Riwayat Akses', Icons.history_rounded, WebRiwayatScreen()),
+          _Nav('Status Sistem', Icons.check_circle_outline_rounded,
+              WebSystemScreen()),
+        ]
+      : const [
+          _Nav('Dashboard', Icons.home_outlined, WebDashboardScreen()),
+          _Nav('Data Santri', Icons.groups_outlined, WebSantriScreen()),
+          _Nav('Manajemen Locker', Icons.meeting_room_outlined,
+              WebLockerScreen()),
+          _Nav('Fingerprint', Icons.fingerprint_rounded,
+              WebFingerprintScreen()),
+          _Nav('Riwayat Akses', Icons.history_rounded, WebRiwayatScreen()),
+          _Nav('Status Sistem', Icons.check_circle_outline_rounded,
+              WebSystemScreen()),
+        ];
+
+  // Fungsi lama: daftarkan token FCM Web (tidak diubah).
+  Future<void> _enableNotifications() async {
+    setState(() => _registeringNotifications = true);
+    final token = await NotificationService.enableAndRegisterDevice(
+      vapidKey: _vapidKey,
+    );
+    if (!mounted) return;
+    setState(() => _registeringNotifications = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(token == null
+            ? 'Notifikasi belum diaktifkan. Periksa izin browser dan konfigurasi FCM Web.'
+            : 'Notifikasi Web berhasil diaktifkan.'),
+      ),
+    );
+  }
+
+  Future<void> _logout() async {
+    final yes = await showSLConfirm(
+      context,
+      title: 'Keluar dari akun?',
+      message: 'Kamu perlu masuk lagi untuk memakai aplikasi.',
+      confirmLabel: 'Keluar',
+      danger: true,
+      icon: Icons.logout_rounded,
+    );
+    if (yes) await AuthService.signOut();
+  }
+
+  Widget _sidebar(BuildContext context, {required bool inDrawer}) {
+    final p = context.sl;
+    return Container(
+      width: 252,
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(right: BorderSide(color: p.border)),
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+              child: Row(
+                children: [
+                  Icon(Icons.lock_outline_rounded, color: p.accent, size: 24),
+                  const SizedBox(width: 10),
+                  Text('Smart Locker', style: p.title.copyWith(fontSize: 18)),
+                ],
+              ),
+            ),
+            for (var i = 0; i < _items.length; i++)
+              _NavTile(
+                item: _items[i],
+                selected: i == selectedIndex,
+                onTap: () {
+                  setState(() => selectedIndex = i);
+                  if (inDrawer) Navigator.pop(context);
+                },
+              ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 4),
+              child: Text(widget.profile.roleLabel, style: p.caption),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+                leading: Icon(Icons.logout_rounded, color: p.danger),
+                title: Text('Keluar',
+                    style: p.body
+                        .copyWith(color: p.danger, fontWeight: FontWeight.w800)),
+                onTap: _logout,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Row(
-        children: [
-          // SIDEBAR
-          Container(
-            width: 245,
-            color: AppColors.navy,
-            child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final p = context.sl;
+    final safeIndex = selectedIndex.clamp(0, _items.length - 1).toInt();
+
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 900;
+      return Scaffold(
+        backgroundColor: p.bgBottom,
+        drawer: wide
+            ? null
+            : Drawer(
+                backgroundColor: p.surfaceSolid,
+                child: _sidebar(context, inDrawer: true),
+              ),
+        body: SLBackground(
+          child: Row(
+            children: [
+              if (wide) _sidebar(context, inDrawer: false),
+              Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      height: 76,
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Row(
+                        children: [
+                          if (!wide)
+                            Builder(
+                              builder: (ctx) => IconButton(
+                                tooltip: 'Menu',
+                                onPressed: () => Scaffold.of(ctx).openDrawer(),
+                                icon: Icon(Icons.menu_rounded, color: p.text),
+                              ),
+                            ),
+                          Expanded(
+                            child: Text(_items[safeIndex].title, style: p.h1),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: ThemeModeButton(compact: true),
+                          ),
+                          IconButton(
+                            tooltip: 'Aktifkan notifikasi browser',
+                            onPressed: _registeringNotifications
+                                ? null
+                                : _enableNotifications,
+                            icon: _registeringNotifications
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : Icon(Icons.notifications_none_rounded,
+                                    color: p.text),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(widget.profile.name,
+                              style: p.body.copyWith(fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: IndexedStack(
+                          index: safeIndex,
+                          children: [for (final it in _items) it.page],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _NavTile extends StatelessWidget {
+  final _Nav item;
+  final bool selected;
+  final VoidCallback onTap;
+  const _NavTile(
+      {required this.item, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.sl;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: selected ? p.gradient : null,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.lock_rounded,
-                          color: Colors.white,
-                          size: 28,
-                        ),
-                        SizedBox(width: 12),
-                        Text(
-                          'SMART LOCKER',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(color: Colors.white24),
-                  const SizedBox(height: 12),
-                  for (int index = 0; index < titles.length; index++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 3,
-                      ),
-                      child: ListTile(
-                        selected: selectedIndex == index,
-                        selectedTileColor: Colors.white.withOpacity(0.12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        leading: Icon(
-                          icons[index],
-                          color: selectedIndex == index
-                              ? Colors.white
-                              : Colors.white70,
-                        ),
-                        title: Text(
-                          titles[index],
-                          style: TextStyle(
-                            color: selectedIndex == index
-                                ? Colors.white
-                                : Colors.white70,
-                            fontWeight: selectedIndex == index
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                        onTap: () {
-                          setState(() {
-                            selectedIndex = index;
-                          });
-                        },
-                      ),
-                    ),
-                  const Spacer(),
-                  const Padding(
-                    padding: EdgeInsets.all(20),
+                  Icon(item.icon,
+                      size: 20, color: selected ? Colors.white : p.textDim),
+                  const SizedBox(width: 12),
+                  Expanded(
                     child: Text(
-                      'IoT • Firebase Connected',
+                      item.sidebarTitle ?? item.title,
                       style: TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
+                        fontSize: 14,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected ? Colors.white : p.text,
                       ),
                     ),
                   ),
@@ -133,46 +268,7 @@ class _WebLayoutState extends State<WebLayout> {
               ),
             ),
           ),
-
-          // MAIN CONTENT
-          Expanded(
-            child: Column(
-              children: [
-                Container(
-                  height: 72,
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  color: Colors.white,
-                  child: Row(
-                    children: [
-                      Text(
-                        titles[selectedIndex],
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.navy,
-                        ),
-                      ),
-                      const Spacer(),
-                      const Icon(
-                        Icons.circle,
-                        color: AppColors.success,
-                        size: 10,
-                      ),
-                      const SizedBox(width: 8),
-                      const Text('Sistem aktif'),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: IndexedStack(
-                    index: selectedIndex,
-                    children: pages,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
