@@ -4,10 +4,10 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../../core/theme/sl_palette.dart';
 import '../../../repositories/fingerprint_repository.dart';
 import '../../../widgets/mobile/mobile_controls.dart';
-import '../../../widgets/sl/locker_art.dart';
-import '../../../widgets/sl/sl_actions.dart';
-import '../../../widgets/sl/sl_kit.dart';
-import '../../locker_detail_screen.dart';
+import '../../../widgets/common/locker_art.dart';
+import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_kit.dart';
+import '../../shared/locker_detail_screen.dart';
 
 /// Halaman Locker. Firestore dan navigasi lama dipertahankan:
 /// tambah/edit/hapus ke `locker-config`, detail ke LockerDetailScreen,

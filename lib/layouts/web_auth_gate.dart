@@ -2,10 +2,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
-import '../core/theme/app_colors.dart';
 import '../screens/web/login/web_login_screen.dart';
 import 'web_layout.dart';
-import '../widgets/sl/sl_background.dart';
+import '../widgets/common/sl_background.dart';
 
 class WebAuthGate extends StatelessWidget {
   const WebAuthGate({super.key});

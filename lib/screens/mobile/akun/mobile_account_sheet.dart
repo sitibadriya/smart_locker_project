@@ -16,6 +16,8 @@ Future<void> showMobileAccountSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final p = ctx.sl;
@@ -27,7 +29,7 @@ Future<void> showMobileAccountSheet(
         ),
         child: SafeArea(
           top: false,
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,

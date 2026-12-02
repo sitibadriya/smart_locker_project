@@ -2,9 +2,9 @@ import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
 import '../../../services/notification_service.dart';
-import '../../../widgets/sl/sl_dialogs.dart';
-import '../../../widgets/sl/sl_kit.dart';
-import '../../../widgets/sl/sl_theme_picker.dart';
+import '../../../widgets/common/sl_dialogs.dart';
+import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_theme_picker.dart';
 
 /// Halaman Akun. Data pengguna dan fungsi keluar dikirim dari luar.
 class MobileAkunScreen extends StatelessWidget {
@@ -42,17 +42,26 @@ class MobileAkunScreen extends StatelessWidget {
   void _openSettings(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      // Bisa memakai tinggi penuh dan isinya bisa digulir, supaya tidak
+      // overflow saat HP mendatar atau font diperbesar.
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final p = ctx.sl;
-        return Container(
+        return Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1, // tinggi mengikuti isi, area di atas tetap bisa ditutup
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Container(
           decoration: BoxDecoration(
             color: p.surfaceSolid,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
           ),
           child: SafeArea(
             top: false,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -100,6 +109,8 @@ class MobileAkunScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
             ),
           ),
         );

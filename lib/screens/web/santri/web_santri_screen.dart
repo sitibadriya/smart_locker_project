@@ -3,10 +3,10 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../../core/theme/sl_palette.dart';
 import '../../../models/santri.dart';
 import '../../../repositories/fingerprint_repository.dart';
-import '../../../widgets/sl/sl_actions.dart';
-import '../../../widgets/sl/sl_kit.dart';
-import '../../../widgets/sl/sl_table.dart';
-import '../../fingerprint_enrollment_screen.dart';
+import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_table.dart';
+import '../../shared/fingerprint_enrollment_screen.dart';
 
 class WebSantriScreen extends StatefulWidget {
   const WebSantriScreen({super.key});

@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
-import '../../../widgets/sl/sl_kit.dart';
+import '../../../widgets/common/sl_kit.dart';
 
 /// Notifikasi dalam aplikasi: akses DITOLAK dari `locker-activity`
 /// (daftar dikirim oleh MobileLayout, tidak ada koneksi baru di sini).

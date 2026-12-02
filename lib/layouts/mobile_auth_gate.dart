@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/sl_palette.dart';
 import '../screens/mobile/login/mobile_login_screen.dart';
-import '../widgets/sl/sl_background.dart';
+import '../widgets/common/sl_background.dart';
 import '../services/auth_service.dart';
 import 'mobile_layout.dart';
 
@@ -85,8 +85,8 @@ class _MobileAuthLoading extends StatelessWidget {
   const _MobileAuthLoading();
 
   @override
-  Widget build(BuildContext context) => SLBackground(
-        child: const Scaffold(
+  Widget build(BuildContext context) => const SLBackground(
+        child: Scaffold(
           backgroundColor: Colors.transparent,
           body: Center(child: CircularProgressIndicator()),
         ),

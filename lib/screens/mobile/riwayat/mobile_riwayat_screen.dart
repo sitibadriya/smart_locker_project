@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
-import '../../../widgets/sl/sl_kit.dart';
+import '../../../widgets/common/sl_kit.dart';
 
 enum _Filter { semua, diizinkan, ditolak }
 
@@ -140,7 +140,7 @@ class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
             const SizedBox(height: 14),
             if (lockers.isNotEmpty)
               DropdownButtonFormField<String>(
-                value: lockers.contains(_selectedLocker)
+                initialValue: lockers.contains(_selectedLocker)
                     ? _selectedLocker
                     : 'Semua Locker',
                 decoration: slInput(context,

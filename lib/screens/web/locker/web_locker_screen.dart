@@ -2,11 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
-import '../../../widgets/sl/locker_art.dart';
-import '../../../widgets/sl/sl_actions.dart';
-import '../../../widgets/sl/sl_kit.dart';
-import '../../../widgets/sl/sl_table.dart';
-import '../../locker_detail_screen.dart';
+import '../../../widgets/common/locker_art.dart';
+import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_table.dart';
+import '../../shared/locker_detail_screen.dart';
 
 /// Manajemen Locker (Admin) / Monitoring Locker (Sarpras, [isSarpras] = true).
 class WebLockerScreen extends StatefulWidget {

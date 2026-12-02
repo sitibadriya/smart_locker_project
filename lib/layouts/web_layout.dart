@@ -10,15 +10,14 @@ import '../screens/web/locker/web_locker_screen.dart';
 import '../screens/web/riwayat/web_riwayat_screen.dart';
 import '../screens/web/santri/web_santri_screen.dart';
 import '../screens/web/system/web_system_screen.dart';
-import '../widgets/sl/sl_background.dart';
-import '../widgets/sl/sl_dialogs.dart';
+import '../widgets/common/sl_background.dart';
+import '../widgets/common/sl_dialogs.dart';
 
 class _Nav {
   final String title;
-  final String? sidebarTitle;
   final IconData icon;
   final Widget page;
-  const _Nav(this.title, this.icon, this.page, {this.sidebarTitle});
+  const _Nav(this.title, this.icon, this.page);
 }
 
 class WebLayout extends StatefulWidget {
@@ -256,7 +255,7 @@ class _NavTile extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      item.sidebarTitle ?? item.title,
+                      item.title,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: selected ? FontWeight.w800 : FontWeight.w600,

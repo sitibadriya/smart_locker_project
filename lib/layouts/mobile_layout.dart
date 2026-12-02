@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../widgets/sl/sl_background.dart';
+import '../widgets/common/sl_background.dart';
 import '../repositories/locker_repository.dart';
 import '../services/notification_service.dart';
 import '../widgets/mobile/mobile_dock.dart';
@@ -296,7 +296,7 @@ class _MobileLayoutState extends State<MobileLayout> {
 
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _onSystemBack();
       },
       child: SLBackground(

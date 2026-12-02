@@ -68,27 +68,27 @@ class StartupErrorApp extends StatelessWidget {
       darkTheme: SLTheme.dark,
       home: Scaffold(
         backgroundColor: SLPalette.light.bgBottom,
-        body: Center(
+        body: const Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.cloud_off_rounded,
                   size: 56,
                   color: Colors.red,
                 ),
-                const SizedBox(height: 16),
-                const Text(
+                SizedBox(height: 16),
+                Text(
                   'Aplikasi belum siap',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text(
+                SizedBox(height: 8),
+                Text(
                   'Periksa konfigurasi Firebase, '
                   'kemudian coba buka aplikasi kembali.',
                   textAlign: TextAlign.center,

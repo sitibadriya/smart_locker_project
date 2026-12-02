@@ -2,8 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
-import '../../../widgets/sl/sl_kit.dart';
-import '../../../widgets/sl/sl_table.dart';
+import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_table.dart';
 
 enum _Filter { semua, diizinkan, ditolak }
 
@@ -128,7 +128,8 @@ class _WebRiwayatScreenState extends State<WebRiwayatScreen> {
                   SizedBox(
                     width: 220,
                     child: DropdownButtonFormField<String>(
-                      value: lockers.contains(_locker) ? _locker : 'Semua Locker',
+                      initialValue:
+                          lockers.contains(_locker) ? _locker : 'Semua Locker',
                       decoration: slInput(context,
                           label: 'Locker', icon: Icons.meeting_room_outlined),
                       dropdownColor: p.surfaceSolid,

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
 import '../../../widgets/mobile/mobile_controls.dart';
-import '../../../widgets/sl/locker_art.dart';
-import '../../../widgets/sl/sl_kit.dart';
+import '../../../widgets/common/locker_art.dart';
+import '../../../widgets/common/sl_kit.dart';
 
 /// Tampilan Beranda mobile (murni UI, tanpa akses Firebase).
 ///
@@ -106,7 +106,8 @@ class MobileBerandaView extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               MobileLockPill(state),
-              if (online != null) _OnlineBadge(online: online!, name: deviceName),
+              if (online != null)
+                _OnlineBadge(online: online!, name: deviceName),
             ],
           ),
         ],

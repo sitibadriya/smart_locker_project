@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../core/theme/sl_palette.dart';
-import '../sl/sl_kit.dart';
+import '../common/sl_kit.dart';
 
 /// Warna teks khusus mobile yang lolos kontras WCAG AA (>= 4,5:1) di mode
 /// terang. Palet bersama (dipakai web) tidak diubah; mode gelap sudah lulus.

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
-import '../../../widgets/sl/sl_kit.dart';
+import '../../../widgets/common/sl_kit.dart';
 
 enum MobileRole { admin, sarpras }
 

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
 import '../../../repositories/fingerprint_repository.dart';
-import '../../../widgets/sl/sl_kit.dart';
+import '../../../widgets/common/sl_kit.dart';
 
 /// Status sistem: koneksi ke server dan kondisi locker (realtime, hanya baca).
 class MobileSystemScreen extends StatefulWidget {

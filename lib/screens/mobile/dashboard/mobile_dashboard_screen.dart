@@ -4,8 +4,8 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../../core/theme/sl_palette.dart';
 import '../../../models/santri.dart';
 import '../../../repositories/fingerprint_repository.dart';
-import '../../../widgets/sl/sl_actions.dart';
-import '../../../widgets/sl/sl_kit.dart';
+import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_kit.dart';
 import 'mobile_beranda_view.dart';
 
 /// Beranda mobile. Sumber data TIDAK berubah:

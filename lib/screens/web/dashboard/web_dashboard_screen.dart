@@ -4,10 +4,10 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../../core/theme/sl_palette.dart';
 import '../../../models/santri.dart';
 import '../../../repositories/fingerprint_repository.dart';
-import '../../../widgets/sl/locker_art.dart';
-import '../../../widgets/sl/sl_actions.dart';
-import '../../../widgets/sl/sl_kit.dart';
-import '../../../widgets/sl/sl_table.dart';
+import '../../../widgets/common/locker_art.dart';
+import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_table.dart';
 
 /// Dashboard web: ringkasan, kartu locker (status dari sensor pintu), dan
 /// aktivitas terbaru. Semua data memakai koleksi/stream yang sudah ada.

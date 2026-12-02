@@ -221,7 +221,7 @@ class FingerprintRepository {
     }
 
     // Format ID dokumen harus sama dengan yang dibaca ESP32.
-    final documentId = '${idLocker}_${batchId}_${idFingerprint}';
+    final documentId = '${idLocker}_${batchId}_$idFingerprint';
 
     final mappingRef =
         _firestore.collection('fingerprint-mapping').doc(documentId);
