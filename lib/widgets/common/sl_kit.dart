@@ -2,17 +2,35 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/sl_palette.dart';
+import 'sl_theme_toggle.dart';
 
 /// Status pintu dari sensor pintu (field `statusPintu`: TERBUKA / TERTUTUP).
 /// Tidak ada hitungan waktu di aplikasi: terkunci mengikuti sensor.
-enum LockState { locked, open }
+/// `unknown` = nilai kosong / di luar TERBUKA-TERTUTUP, atau perangkat offline.
+enum LockState { locked, open, unknown }
 
 extension LockStateX on LockState {
-  String get label => this == LockState.open ? 'Terbuka' : 'Tertutup';
-  static LockState fromStatus(dynamic v) =>
-      (v ?? '').toString().toUpperCase() == 'TERBUKA'
-          ? LockState.open
-          : LockState.locked;
+  String get label {
+    switch (this) {
+      case LockState.open:
+        return 'Terbuka';
+      case LockState.unknown:
+        return 'Tidak diketahui';
+      case LockState.locked:
+        return 'Tertutup';
+    }
+  }
+
+  static LockState fromStatus(dynamic v) {
+    switch ((v ?? '').toString().trim().toUpperCase()) {
+      case 'TERBUKA':
+        return LockState.open;
+      case 'TERTUTUP':
+        return LockState.locked;
+      default:
+        return LockState.unknown;
+    }
+  }
 }
 
 String slDateTime(DateTime t) {
@@ -254,12 +272,16 @@ class SLHeader extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onBack;
 
+  /// Tampilkan tombol bulan/matahari di sisi kanan header (mobile).
+  final bool showThemeToggle;
+
   const SLHeader({
     super.key,
     required this.title,
     this.caption,
     this.trailing,
     this.onBack,
+    this.showThemeToggle = false,
   });
 
   @override
@@ -301,6 +323,10 @@ class SLHeader extends StatelessWidget {
           ),
         ),
         if (trailing != null) trailing!,
+        if (showThemeToggle) ...[
+          const SizedBox(width: 10),
+          const SLThemeToggle(),
+        ],
       ],
     );
   }

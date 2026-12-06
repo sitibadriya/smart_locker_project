@@ -5,6 +5,7 @@ import '../../../core/theme/sl_palette.dart';
 import '../../../models/santri.dart';
 import '../../../repositories/fingerprint_repository.dart';
 import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 import 'mobile_beranda_view.dart';
 
@@ -41,7 +42,9 @@ class MobileDashboardScreen extends StatefulWidget {
 
 class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _stream =
-      FirebaseFirestore.instance.collection('locker-config').snapshots();
+      FirebaseFirestore.instance
+          .collection('locker-config')
+          .snapshots(includeMetadataChanges: true); // agar isFromCache terbaca
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _santriStream =
       FirebaseFirestore.instance.collection('santri').snapshots();
   late final Stream<List<Map<String, dynamic>>> _fpStream =
@@ -80,8 +83,11 @@ class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
     }
   }
 
+  // Dibangun ulang tiap 15 detik agar umur data (lastSeen) ikut berjalan.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SLTicker(builder: _buildBody);
+
+  Widget _buildBody(BuildContext context) {
     final p = context.sl;
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _stream,
@@ -111,6 +117,14 @@ class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
         final doc = lockers[index];
         final data = doc.data();
         final id = idOf(doc);
+
+        // Kondisi perangkat & koneksi HP (murni dibaca dari data yang ada).
+        final device = DeviceStatus.from(data);
+        final phoneOffline = snapshot.data?.metadata.isFromCache ?? false;
+        final block = device.blockFor(
+          phoneOffline: phoneOffline,
+          sending: doc.metadata.hasPendingWrites,
+        );
 
         if (_countsFor != id || _countsUnread != widget.unreadCount) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -159,8 +173,11 @@ class _MobileDashboardScreenState extends State<MobileDashboardScreen> {
                     _allowed = null;
                     _denied = null;
                   }),
-                  state: LockStateX.fromStatus(data['statusPintu']),
+                  state: device
+                      .doorState(LockStateX.fromStatus(data['statusPintu'])),
                   online: widget.isOnline?.call(data),
+                  device: device,
+                  unlockBlock: block,
                   ownerName: owner,
                   canUnlock: widget.onUnlock != null,
                   onUnlock: () =>

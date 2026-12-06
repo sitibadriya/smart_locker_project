@@ -139,7 +139,10 @@ class _MobileLockerScreenState extends State<MobileLockerScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
             children: [
-              SLHeader(title: 'Locker', caption: '${docs.length} unit'),
+              SLHeader(
+                  title: 'Locker',
+                  caption: '${docs.length} unit',
+                  showThemeToggle: true),
               const SizedBox(height: 18),
               if (docs.isEmpty)
                 const SLEmpty(

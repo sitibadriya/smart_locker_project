@@ -36,6 +36,7 @@ class _MobileFingerprintScreenState extends State<MobileFingerprintScreen> {
               title: 'Fingerprint',
               caption: 'Data sidik jari',
               onBack: widget.onBack,
+              showThemeToggle: true,
             ),
             const SizedBox(height: 18),
             Row(

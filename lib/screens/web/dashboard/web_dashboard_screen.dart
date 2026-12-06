@@ -6,6 +6,7 @@ import '../../../models/santri.dart';
 import '../../../repositories/fingerprint_repository.dart';
 import '../../../widgets/common/locker_art.dart';
 import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 import '../../../widgets/common/sl_table.dart';
 
@@ -24,7 +25,9 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
   late final Stream<List<Map<String, dynamic>>> _fp =
       _repo.watchAllFingerprintMapping();
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _lockers =
-      FirebaseFirestore.instance.collection('locker-config').snapshots();
+      FirebaseFirestore.instance
+          .collection('locker-config')
+          .snapshots(includeMetadataChanges: true);
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _activity =
       FirebaseFirestore.instance
           .collection('locker-activity')
@@ -162,10 +165,17 @@ class _LockerSummary extends StatelessWidget {
   const _LockerSummary({required this.doc});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SLTicker(builder: _buildCard);
+
+  Widget _buildCard(BuildContext context) {
     final p = context.sl;
     final data = doc.data();
-    final state = LockStateX.fromStatus(data['statusPintu']);
+    final dev = DeviceStatus.from(data);
+    final block = dev.blockFor(
+      phoneOffline: doc.metadata.isFromCache,
+      sending: doc.metadata.hasPendingWrites,
+    );
+    final state = dev.doorState(LockStateX.fromStatus(data['statusPintu']));
     final open = state == LockState.open;
     final device = (data['idPerangkat'] ?? '-').toString();
     final owner = (data['activeSantriId'] ?? '').toString();
@@ -198,18 +208,39 @@ class _LockerSummary extends StatelessWidget {
                         ],
                       ),
                 const SizedBox(height: 10),
-                SLPill(state.label, color: open ? p.ok : p.accent),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SLPill(state.label, color: lockStateColor(p, state)),
+                    if (dev.hasHeartbeat) SLDeviceBadge(status: dev),
+                  ],
+                ),
+                if (block != UnlockBlock.none && !open) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${block.title}. ${block.subtitle(dev)}',
+                    style: p.caption.copyWith(
+                        color: block.tone == NoticeTone.danger
+                            ? p.danger
+                            : p.warn,
+                        fontWeight: FontWeight.w700),
+                  ),
+                ],
               ],
             ),
           ),
           Tooltip(
-            message: 'Buka locker',
+            message: block == UnlockBlock.none ? 'Buka locker' : block.title,
             child: IconButton(
-              onPressed: open
+              onPressed: (open || block != UnlockBlock.none)
                   ? null
                   : () => SLActions.remoteUnlock(context, doc.id),
               icon: Icon(Icons.lock_open_rounded,
-                  color: open ? p.textDim : p.accent),
+                  color: (open || block != UnlockBlock.none)
+                      ? p.textDim
+                      : p.accent),
             ),
           ),
         ],

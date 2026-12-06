@@ -91,7 +91,8 @@ class SLCell extends StatelessWidget {
 /// Bungkus halaman web: lebar maksimum + padding.
 class WebPage extends StatelessWidget {
   final List<Widget> children;
-  const WebPage({super.key, required this.children});
+  final ScrollController? controller;
+  const WebPage({super.key, required this.children, this.controller});
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +101,7 @@ class WebPage extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1200),
         child: ListView(
+          controller: controller,
           padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
           children: children,
         ),

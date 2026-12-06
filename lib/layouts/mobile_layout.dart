@@ -141,7 +141,10 @@ class _MobileLayoutState extends State<MobileLayout> {
         .listen((snap) {
       final denied = snap.docs
           .map((d) => d.data())
-          .where((d) => d['hasilAkses'] == 'DITOLAK')
+          .where((d) =>
+              d['hasilAkses'] == 'DITOLAK' ||
+              d['hasilAkses'] == 'BAHAYA' ||
+              d['hasilAkses'] == 'PERINGATAN')
           .toList();
       if (mounted) setState(() => _denied = denied);
     }, onError: (_) {});

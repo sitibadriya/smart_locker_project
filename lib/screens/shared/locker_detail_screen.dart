@@ -6,6 +6,7 @@ import '../../models/santri.dart';
 import '../../widgets/common/locker_art.dart';
 import '../../widgets/common/sl_actions.dart';
 import '../../widgets/common/sl_background.dart';
+import '../../widgets/common/sl_device_health.dart';
 import '../../widgets/common/sl_kit.dart';
 import 'fingerprint_enrollment_screen.dart';
 
@@ -73,7 +74,7 @@ class LockerDetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Center(
-                      child: SLPill(state.label, color: open ? p.ok : p.accent),
+                      child: SLPill(state.label, color: lockStateColor(p, state)),
                     ),
                     const SizedBox(height: 18),
                     SLGlass(

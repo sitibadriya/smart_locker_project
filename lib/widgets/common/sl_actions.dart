@@ -30,8 +30,8 @@ class SLActions {
     final yes = await showSLConfirm(
       context,
       title: 'Buka locker $idLocker?',
-      message: 'Perintah buka dikirim ke perangkat. Locker akan terkunci '
-          'otomatis saat pintu ditutup.',
+      message: 'Perintah buka dikirim ke perangkat. Pastikan perangkat '
+          'online. Locker akan terkunci otomatis saat pintu ditutup.',
       confirmLabel: 'Buka',
       icon: Icons.lock_open_rounded,
     );
@@ -39,7 +39,8 @@ class SLActions {
     try {
       await (custom ?? _repo.sendRemoteUnlockCommand)(idLocker);
       if (!context.mounted) return;
-      toast(context, 'Perintah buka $idLocker terkirim.');
+      toast(context,
+          'Perintah buka $idLocker dikirim. Menunggu perangkat menjalankan.');
     } catch (e) {
       if (!context.mounted) return;
       toast(context, 'Gagal mengirim perintah buka: $e');

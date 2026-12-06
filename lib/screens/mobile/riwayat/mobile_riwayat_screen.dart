@@ -3,11 +3,13 @@ import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
 import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_pager.dart';
 
 enum _Filter { semua, diizinkan, ditolak }
 
 /// Riwayat akses. Sumber data sama: `locker-activity` diurutkan `waktu`
-/// terbaru, dibatasi per halaman + "Muat lebih banyak".
+/// terbaru. Data dimuat per 100 catatan ("Muat lebih banyak" menambah 100),
+/// lalu ditampilkan per halaman berisi 20 catatan dengan nomor halaman.
 class MobileRiwayatScreen extends StatefulWidget {
   const MobileRiwayatScreen({super.key});
 
@@ -16,9 +18,12 @@ class MobileRiwayatScreen extends StatefulWidget {
 }
 
 class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
-  static const int _step = 100;
+  static const int _step = 100; // jumlah catatan yang dimuat dari Firestore
+  static const int _pageSize = 20; // jumlah catatan per halaman
 
   int _limit = _step;
+  int _page = 1;
+  final ScrollController _scroll = ScrollController();
   _Filter _filter = _Filter.semua;
   String _selectedLocker = 'Semua Locker';
   late Stream<QuerySnapshot<Map<String, dynamic>>> _stream = _open();
@@ -31,6 +36,23 @@ class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
   void initState() {
     super.initState();
     _loadTotals();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   Future<void> _loadTotals() async {
@@ -111,10 +133,24 @@ class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
           return true;
         }).toList();
 
+        final totalPages =
+            shown.isEmpty ? 1 : (shown.length / _pageSize).ceil();
+        final page = _page.clamp(1, totalPages).toInt();
+        final start = (page - 1) * _pageSize;
+        final end = start + _pageSize > shown.length
+            ? shown.length
+            : start + _pageSize;
+        final pageItems = shown.sublist(start, end);
+
         return ListView(
+          controller: _scroll,
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           children: [
-            SLHeader(title: 'Riwayat', caption: '${all.length} terbaru'),
+            SLHeader(
+              title: 'Riwayat',
+              caption: '${all.length} terbaru',
+              showThemeToggle: true,
+            ),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -153,8 +189,10 @@ class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
                   ...lockers
                       .map((id) => DropdownMenuItem(value: id, child: Text(id))),
                 ],
-                onChanged: (v) =>
-                    setState(() => _selectedLocker = v ?? 'Semua Locker'),
+                onChanged: (v) => setState(() {
+                  _selectedLocker = v ?? 'Semua Locker';
+                  _page = 1;
+                }),
               ),
             const SizedBox(height: 12),
             SizedBox(
@@ -165,17 +203,26 @@ class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
                   SLChip(
                       label: 'Semua',
                       selected: _filter == _Filter.semua,
-                      onTap: () => setState(() => _filter = _Filter.semua)),
+                      onTap: () => setState(() {
+                            _filter = _Filter.semua;
+                            _page = 1;
+                          })),
                   const SizedBox(width: 10),
                   SLChip(
                       label: 'Diizinkan',
                       selected: _filter == _Filter.diizinkan,
-                      onTap: () => setState(() => _filter = _Filter.diizinkan)),
+                      onTap: () => setState(() {
+                            _filter = _Filter.diizinkan;
+                            _page = 1;
+                          })),
                   const SizedBox(width: 10),
                   SLChip(
                       label: 'Ditolak',
                       selected: _filter == _Filter.ditolak,
-                      onTap: () => setState(() => _filter = _Filter.ditolak)),
+                      onTap: () => setState(() {
+                            _filter = _Filter.ditolak;
+                            _page = 1;
+                          })),
                 ],
               ),
             ),
@@ -186,10 +233,26 @@ class _MobileRiwayatScreenState extends State<MobileRiwayatScreen> {
                 title: 'Belum ada catatan',
                 subtitle: 'Aktivitas akses locker akan tampil di sini.',
               )
-            else
-              ...shown.map((d) => _HistoryCard(data: d)),
+            else ...[
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 10),
+                child: Text(
+                  'Menampilkan ${start + 1}–$end dari ${shown.length} catatan',
+                  style: p.caption,
+                ),
+              ),
+              ...pageItems.map((d) => _HistoryCard(data: d)),
+              if (totalPages > 1) ...[
+                const SizedBox(height: 6),
+                SLPager(
+                  page: page,
+                  totalPages: totalPages,
+                  onPage: _goToPage,
+                ),
+              ],
+            ],
             if (docs.length >= _limit) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 10),
               SLGhostButton(label: 'Muat lebih banyak', onPressed: _loadMore),
             ],
           ],

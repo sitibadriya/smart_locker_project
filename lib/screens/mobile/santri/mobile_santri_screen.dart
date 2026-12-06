@@ -65,7 +65,10 @@ class _MobileSantriScreenState extends State<MobileSantriScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
             children: [
-              SLHeader(title: 'Santri', caption: '${all.length} aktif'),
+              SLHeader(
+                  title: 'Santri',
+                  caption: '${all.length} aktif',
+                  showThemeToggle: true),
               const SizedBox(height: 16),
               TextField(
                 controller: _search,

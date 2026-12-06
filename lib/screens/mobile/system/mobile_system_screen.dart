@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
 import '../../../repositories/fingerprint_repository.dart';
+import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 
 /// Status sistem: koneksi ke server dan kondisi locker (realtime, hanya baca).
@@ -16,12 +17,16 @@ class MobileSystemScreen extends StatefulWidget {
 
 class _MobileSystemScreenState extends State<MobileSystemScreen> {
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _lockers =
-      FirebaseFirestore.instance.collection('locker-config').snapshots();
+      FirebaseFirestore.instance
+          .collection('locker-config')
+          .snapshots(includeMetadataChanges: true);
   late final Stream<List<Map<String, dynamic>>> _fingerprints =
       FingerprintRepository().watchAllFingerprintMapping();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SLTicker(builder: _buildBody);
+
+  Widget _buildBody(BuildContext context) {
     final p = context.sl;
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _lockers,
@@ -38,7 +43,7 @@ class _MobileSystemScreenState extends State<MobileSystemScreen> {
         if (error) {
           color = p.danger;
           icon = Icons.cloud_off_rounded;
-          title = 'Tidak terhubung';
+          title = 'Server tidak terhubung';
           desc = 'Data locker tidak dapat dimuat. Periksa koneksi internet.';
         } else if (loading) {
           color = p.textDim;
@@ -53,8 +58,9 @@ class _MobileSystemScreenState extends State<MobileSystemScreen> {
         } else {
           color = p.ok;
           icon = Icons.cloud_done_rounded;
-          title = 'Terhubung';
-          desc = 'Data locker diterima langsung dari server.';
+          title = 'Server terhubung';
+          desc = 'Data diterima langsung dari server. Ini belum berarti '
+              'perangkat ESP32 aktif; lihat status tiap locker di bawah.';
         }
 
         return ListView(
@@ -64,6 +70,7 @@ class _MobileSystemScreenState extends State<MobileSystemScreen> {
               title: 'Status sistem',
               caption: 'Koneksi dan perangkat',
               onBack: widget.onBack,
+              showThemeToggle: true,
             ),
             const SizedBox(height: 18),
             SLGlass(
@@ -122,7 +129,9 @@ class _MobileSystemScreenState extends State<MobileSystemScreen> {
                       '-')
                   .toString();
               if (device.trim().isEmpty) device = '-';
-              final state = LockStateX.fromStatus(data['statusPintu']);
+              final dev = DeviceStatus.from(data);
+              final state =
+                  dev.doorState(LockStateX.fromStatus(data['statusPintu']));
               return SLGlass(
                 margin: const EdgeInsets.only(bottom: 10),
                 radius: 22,
@@ -138,11 +147,19 @@ class _MobileSystemScreenState extends State<MobileSystemScreen> {
                           Text(d.id, style: p.title),
                           const SizedBox(height: 2),
                           Text(device, style: p.caption),
+                          const SizedBox(height: 2),
+                          Text(
+                            dev.badgeText,
+                            maxLines: 2,
+                            style: p.caption.copyWith(
+                                color: dev.color(p),
+                                fontWeight: FontWeight.w700),
+                          ),
                         ],
                       ),
                     ),
                     SLPill(state.label,
-                        color: state == LockState.open ? p.ok : p.accent),
+                        color: lockStateColor(p, state)),
                   ],
                 ),
               );

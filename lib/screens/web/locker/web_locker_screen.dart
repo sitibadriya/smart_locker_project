@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../../core/theme/sl_palette.dart';
 import '../../../widgets/common/locker_art.dart';
 import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 import '../../../widgets/common/sl_table.dart';
 import '../../shared/locker_detail_screen.dart';
@@ -131,7 +132,7 @@ class _LockerCard extends StatelessWidget {
             children: [
               Text(doc.id, style: p.h2),
               const SizedBox(width: 10),
-              SLPill(state.label, color: open ? p.ok : p.accent),
+              SLPill(state.label, color: lockStateColor(p, state)),
               const Spacer(),
               if (!isSarpras)
                 PopupMenuButton<String>(

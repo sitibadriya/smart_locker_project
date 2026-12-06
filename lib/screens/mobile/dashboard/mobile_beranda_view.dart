@@ -3,7 +3,9 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../../core/theme/sl_palette.dart';
 import '../../../widgets/mobile/mobile_controls.dart';
 import '../../../widgets/common/locker_art.dart';
+import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
+import '../../../widgets/common/sl_theme_toggle.dart';
 
 /// Tampilan Beranda mobile (murni UI, tanpa akses Firebase).
 ///
@@ -22,6 +24,11 @@ class MobileBerandaView extends StatelessWidget {
 
   final LockState state;
   final bool? online;
+
+  /// Kondisi perangkat dari `lastSeen` (null = tidak dinilai) dan alasan
+  /// tombol Buka dimatikan (none = boleh ditekan).
+  final DeviceStatus? device;
+  final UnlockBlock unlockBlock;
   final String deviceName;
   final String? ownerName;
 
@@ -48,6 +55,8 @@ class MobileBerandaView extends StatelessWidget {
     required this.onSelectLocker,
     required this.state,
     this.online,
+    this.device,
+    this.unlockBlock = UnlockBlock.none,
     this.deviceName = 'ESP32',
     this.ownerName,
     required this.onUnlock,
@@ -92,6 +101,7 @@ class MobileBerandaView extends StatelessWidget {
             ),
           ),
           if (onBell != null) _Bell(unread: unreadCount, onTap: onBell!),
+          const SLThemeToggle(),
         ],
       );
 
@@ -106,7 +116,15 @@ class MobileBerandaView extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               MobileLockPill(state),
-              if (online != null)
+              if (device != null && device!.hasHeartbeat)
+                SLDeviceBadge(
+                  status: device!,
+                  name: deviceName,
+                  onlineColor: p.okAA,
+                  warnColor: p.warnAA,
+                  dangerColor: p.dangerAA,
+                )
+              else if (online != null)
                 _OnlineBadge(online: online!, name: deviceName),
             ],
           ),
@@ -149,6 +167,17 @@ class MobileBerandaView extends StatelessWidget {
           color: p.okAA,
           title: 'Pintu sedang terbuka',
           subtitle: 'Tutup pintu untuk mengunci otomatis.',
+        );
+      } else if (unlockBlock != UnlockBlock.none) {
+        final tone = unlockBlock.tone;
+        control = MobileInfoPanel(
+          icon: unlockBlock.icon,
+          color: tone == NoticeTone.danger
+              ? p.dangerAA
+              : (tone == NoticeTone.warn ? p.warnAA : null),
+          title: unlockBlock.title,
+          subtitle: unlockBlock.subtitle(
+              device ?? const DeviceStatus(health: DeviceHealth.unknown)),
         );
       } else {
         control = MobileUnlockButton(onPressed: onUnlock);

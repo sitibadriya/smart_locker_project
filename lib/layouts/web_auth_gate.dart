@@ -5,6 +5,8 @@ import '../services/auth_service.dart';
 import '../screens/web/login/web_login_screen.dart';
 import 'web_layout.dart';
 import '../widgets/common/sl_background.dart';
+import '../widgets/common/sl_notification_gate.dart';
+import '../widgets/common/sl_notification_host.dart';
 
 class WebAuthGate extends StatelessWidget {
   const WebAuthGate({super.key});
@@ -35,7 +37,13 @@ class WebAuthGate extends StatelessWidget {
               return _AccessDenied(message: error);
             }
 
-            return WebLayout(profile: profileSnapshot.data!);
+            // Izin notifikasi ditanyakan SEBELUM aplikasi dibuka; banner
+            // notifikasi baru tampil selama aplikasi terbuka.
+            return SLNotificationGate(
+              child: SLNotificationHost(
+                child: WebLayout(profile: profileSnapshot.data!),
+              ),
+            );
           },
         );
       },

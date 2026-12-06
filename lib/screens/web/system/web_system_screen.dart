@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
 import '../../../repositories/fingerprint_repository.dart';
+import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 import '../../../widgets/common/sl_table.dart';
 
@@ -16,12 +17,16 @@ class WebSystemScreen extends StatefulWidget {
 
 class _WebSystemScreenState extends State<WebSystemScreen> {
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _lockers =
-      FirebaseFirestore.instance.collection('locker-config').snapshots();
+      FirebaseFirestore.instance
+          .collection('locker-config')
+          .snapshots(includeMetadataChanges: true);
   late final Stream<List<Map<String, dynamic>>> _fp =
       FingerprintRepository().watchAllFingerprintMapping();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SLTicker(builder: _buildBody);
+
+  Widget _buildBody(BuildContext context) {
     final p = context.sl;
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _lockers,
@@ -38,7 +43,7 @@ class _WebSystemScreenState extends State<WebSystemScreen> {
         if (error) {
           color = p.danger;
           icon = Icons.cloud_off_rounded;
-          title = 'Tidak terhubung';
+          title = 'Server tidak terhubung';
           desc = 'Data locker tidak dapat dimuat. Periksa koneksi internet.';
         } else if (loading) {
           color = p.textDim;
@@ -53,8 +58,9 @@ class _WebSystemScreenState extends State<WebSystemScreen> {
         } else {
           color = p.ok;
           icon = Icons.cloud_done_rounded;
-          title = 'Terhubung';
-          desc = 'Data locker diterima langsung dari server.';
+          title = 'Server terhubung';
+          desc = 'Data diterima langsung dari server. Ini belum berarti '
+              'perangkat ESP32 aktif; lihat status tiap locker di bawah.';
         }
 
         return WebPage(
@@ -98,8 +104,8 @@ class _WebSystemScreenState extends State<WebSystemScreen> {
             ),
             const SizedBox(height: 14),
             SLTable(
-              headers: const ['Locker', 'Perangkat', 'Pintu'],
-              flex: const [2, 4, 2],
+              headers: const ['Locker', 'Perangkat', 'Kondisi', 'Pintu'],
+              flex: const [2, 3, 4, 2],
               empty: Text('Belum ada locker', style: p.label),
               rows: [
                 for (final d in docs)
@@ -111,12 +117,14 @@ class _WebSystemScreenState extends State<WebSystemScreen> {
                             '-')
                         .toString();
                     if (device.trim().isEmpty) device = '-';
-                    final st = LockStateX.fromStatus(data['statusPintu']);
+                    final dev = DeviceStatus.from(data);
+                    final st = dev
+                        .doorState(LockStateX.fromStatus(data['statusPintu']));
                     return <Widget>[
                       SLCell(d.id, strong: true),
                       SLCell(device),
-                      SLPill(st.label,
-                          color: st == LockState.open ? p.ok : p.accent),
+                      SLCell(dev.badgeText, color: dev.color(p)),
+                      SLPill(st.label, color: lockStateColor(p, st)),
                     ];
                   }(),
               ],

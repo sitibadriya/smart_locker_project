@@ -7,6 +7,7 @@ import '../services/notification_service.dart';
 import '../screens/web/dashboard/web_dashboard_screen.dart';
 import '../screens/web/fingerprint/web_fingerprint_screen.dart';
 import '../screens/web/locker/web_locker_screen.dart';
+import '../screens/web/notifikasi/web_notifikasi_screen.dart';
 import '../screens/web/riwayat/web_riwayat_screen.dart';
 import '../screens/web/santri/web_santri_screen.dart';
 import '../screens/web/system/web_system_screen.dart';
@@ -43,6 +44,8 @@ class _WebLayoutState extends State<WebLayout> {
           _Nav('Monitoring Locker', Icons.meeting_room_outlined,
               WebLockerScreen(isSarpras: true)),
           _Nav('Riwayat Akses', Icons.history_rounded, WebRiwayatScreen()),
+          _Nav('Notifikasi', Icons.notifications_none_rounded,
+              WebNotifikasiScreen()),
           _Nav('Status Sistem', Icons.check_circle_outline_rounded,
               WebSystemScreen()),
         ]
@@ -54,6 +57,8 @@ class _WebLayoutState extends State<WebLayout> {
           _Nav('Fingerprint', Icons.fingerprint_rounded,
               WebFingerprintScreen()),
           _Nav('Riwayat Akses', Icons.history_rounded, WebRiwayatScreen()),
+          _Nav('Notifikasi', Icons.notifications_none_rounded,
+              WebNotifikasiScreen()),
           _Nav('Status Sistem', Icons.check_circle_outline_rounded,
               WebSystemScreen()),
         ];

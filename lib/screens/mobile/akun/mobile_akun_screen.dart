@@ -144,7 +144,7 @@ class MobileAkunScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        const SLHeader(title: 'Akun'),
+        const SLHeader(title: 'Akun', showThemeToggle: true),
         const SizedBox(height: 16),
         SLGlass(
           padding: const EdgeInsets.all(16),

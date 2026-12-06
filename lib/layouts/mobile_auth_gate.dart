@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../core/theme/sl_palette.dart';
 import '../screens/mobile/login/mobile_login_screen.dart';
 import '../widgets/common/sl_background.dart';
+import '../widgets/common/sl_notification_gate.dart';
+import '../widgets/common/sl_notification_host.dart';
 import '../services/auth_service.dart';
 import 'mobile_layout.dart';
 
@@ -67,12 +69,18 @@ class MobileAuthGate extends StatelessWidget {
             }
 
             final profile = profileSnapshot.data!;
-            return MobileLayout(
-              requireLogin: false,
-              isSarpras: profile.role == AppRole.sarpras,
-              userName: profile.name,
-              userEmail: profile.email,
-              onLogout: AuthService.signOut,
+            // Izin notifikasi ditanyakan SEBELUM aplikasi dibuka; banner
+            // notifikasi baru tampil selama aplikasi terbuka.
+            return SLNotificationGate(
+              child: SLNotificationHost(
+                child: MobileLayout(
+                  requireLogin: false,
+                  isSarpras: profile.role == AppRole.sarpras,
+                  userName: profile.name,
+                  userEmail: profile.email,
+                  onLogout: AuthService.signOut,
+                ),
+              ),
             );
           },
         );

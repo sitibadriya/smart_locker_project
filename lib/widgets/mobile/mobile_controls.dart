@@ -81,7 +81,8 @@ class MobileLockPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.sl;
     final open = state == LockState.open;
-    final c = open ? p.okAA : p.accent;
+    final unknown = state == LockState.unknown;
+    final c = open ? p.okAA : (unknown ? p.dimAA : p.accent);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -91,8 +92,14 @@ class MobileLockPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(open ? Icons.lock_open_rounded : Icons.lock_rounded,
-              size: 15, color: c),
+          Icon(
+              open
+                  ? Icons.lock_open_rounded
+                  : (unknown
+                      ? Icons.help_outline_rounded
+                      : Icons.lock_rounded),
+              size: 15,
+              color: c),
           const SizedBox(width: 5),
           Text(
             state.label,
