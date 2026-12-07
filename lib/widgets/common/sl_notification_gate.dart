@@ -6,22 +6,24 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../core/theme/sl_palette.dart';
 import '../../services/notification_health.dart';
 import '../../services/notification_service.dart';
-import 'sl_background.dart';
-import 'sl_kit.dart';
 
 /// VAPID public key Web (sama dengan yang dipakai WebLayout).
 const String kWebVapidKey =
     'BK20WcgvslOWcyrDr_5CLoDVRZPyahSWlYGgNQBGr4tmDD-7a97-SdXSEjEILxRdHVgMGG2lj3r3RJo7SOqPfZQ';
 
-/// Layar izin notifikasi SEBELUM aplikasi dibuka (web dan mobile).
+/// Meminta izin notifikasi tepat setelah login, saat aplikasi pertama dibuka.
 ///
-/// - Sudah diizinkan: langsung masuk dan token didaftarkan diam-diam.
-/// - Belum ditanya / diblokir: tampilkan penjelasan + tombol. Tombol ini
-///   memberi "gestur pengguna" yang dibutuhkan browser agar dialog izin muncul.
-/// - "Nanti saja" hanya berlaku sampai aplikasi ditutup; layar ini muncul lagi
-///   pada pembukaan berikutnya selama izin belum diberikan.
-/// Fungsi pendaftaran memakai NotificationService.enableAndRegisterDevice yang
-/// sudah ada; tidak ada logika Firestore/FCM baru di sini.
+/// - Mobile (Android): memakai dialog izin bawaan sistem ("Izinkan ... mengirim
+///   notifikasi kepada Anda?" dengan tombol Izinkan / Jangan izinkan) yang
+///   muncul sebagai bottom sheet di atas aplikasi.
+/// - Web: memakai pop up izin bawaan browser di bagian atas (Allow / Block).
+///   Jika browser menolak menampilkannya tanpa interaksi pengguna (mis.
+///   Firefox/Safari), muncul kartu kecil di atas dengan tombol "Izinkan"
+///   sebagai gestur yang dibutuhkan browser.
+///
+/// Sudah diizinkan: token didaftarkan diam-diam. Sudah diblokir: tidak
+/// diganggu lagi (sistem tidak akan menampilkan dialog ulang). Pendaftaran
+/// memakai NotificationService.enableAndRegisterDevice yang sudah ada.
 class SLNotificationGate extends StatefulWidget {
   final Widget child;
   final String? vapidKey;
@@ -31,12 +33,11 @@ class SLNotificationGate extends StatefulWidget {
   State<SLNotificationGate> createState() => _SLNotificationGateState();
 }
 
-enum _Phase { checking, ask, denied, done }
-
 class _SLNotificationGateState extends State<SLNotificationGate> {
-  static bool _skippedThisLaunch = false;
+  /// Hanya tanya sekali per pembukaan aplikasi.
+  static bool _askedThisLaunch = false;
 
-  _Phase _phase = _Phase.checking;
+  bool _showWebFallback = false;
   bool _busy = false;
 
   String? get _vapid => widget.vapidKey ?? (kIsWeb ? kWebVapidKey : null);
@@ -44,195 +45,135 @@ class _SLNotificationGateState extends State<SLNotificationGate> {
   @override
   void initState() {
     super.initState();
-    _init();
+    // Tunggu aplikasi tergambar dulu supaya dialog muncul di atasnya.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 400), _init);
+    });
   }
 
   Future<void> _init() async {
-    if (_skippedThisLaunch) {
-      _set(_Phase.done);
-      return;
-    }
+    if (!mounted) return;
     try {
       final perm = await NotificationHealth.permission();
       switch (perm) {
         case NotifPermission.granted:
-          unawaited(NotificationService.enableAndRegisterDevice(
-              vapidKey: _vapid));
-          _set(_Phase.done);
-          break;
+          unawaited(
+              NotificationService.enableAndRegisterDevice(vapidKey: _vapid));
+          return;
         case NotifPermission.denied:
-          _set(_Phase.denied);
-          break;
+          return;
         case NotifPermission.notAsked:
-          _set(_Phase.ask);
-          break;
+          if (_askedThisLaunch) return;
+          _askedThisLaunch = true;
+          await _request();
       }
     } catch (_) {
-      // Browser/perangkat tidak mendukung FCM: jangan menghalangi aplikasi.
-      _set(_Phase.done);
+      // Perangkat/browser tidak mendukung FCM: jangan menghalangi aplikasi.
     }
   }
 
-  void _set(_Phase p) {
-    if (mounted) setState(() => _phase = p);
-  }
-
-  void _skip() {
-    _skippedThisLaunch = true;
-    _set(_Phase.done);
-  }
-
-  Future<void> _enable() async {
+  Future<void> _request() async {
     if (_busy) return;
     setState(() => _busy = true);
-    String? token;
     try {
-      token = await NotificationService.enableAndRegisterDevice(
-          vapidKey: _vapid);
+      // Edge/Chrome bisa memakai prompt senyap (ikon di address bar) sehingga
+      // permintaan menggantung; jangan biarkan tombol terkunci selamanya.
+      await NotificationService.enableAndRegisterDevice(vapidKey: _vapid)
+          .timeout(const Duration(seconds: 8), onTimeout: () => null);
     } catch (_) {}
     NotifPermission perm = NotifPermission.notAsked;
     try {
       perm = await NotificationHealth.permission();
     } catch (_) {}
     if (!mounted) return;
-    setState(() => _busy = false);
-
-    if (perm == NotifPermission.granted) {
-      if (token == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Izin diberikan, tetapi perangkat belum terdaftar. '
-              'Periksa di halaman Notifikasi.'),
-        ));
-      }
-      _set(_Phase.done);
-    } else if (perm == NotifPermission.denied) {
-      _set(_Phase.denied);
-    }
-  }
-
-  Future<void> _recheck() async {
-    setState(() => _busy = true);
-    NotifPermission perm = NotifPermission.denied;
-    try {
-      perm = await NotificationHealth.permission();
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (perm == NotifPermission.granted) {
-      unawaited(
-          NotificationService.enableAndRegisterDevice(vapidKey: _vapid));
-      _set(_Phase.done);
-    } else if (perm == NotifPermission.notAsked) {
-      _set(_Phase.ask);
-    }
+    setState(() {
+      _busy = false;
+      // Browser mengabaikan permintaan tanpa gestur pengguna.
+      _showWebFallback = kIsWeb && perm == NotifPermission.notAsked;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_phase == _Phase.done) return widget.child;
-    if (_phase == _Phase.checking) {
-      return const SLBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    }
-
     final p = context.sl;
-    final denied = _phase == _Phase.denied;
-    final howTo = kIsWeb
-        ? 'Klik ikon gembok di sebelah alamat situs, ubah "Notifikasi" '
-            'menjadi "Izinkan", lalu tekan tombol di bawah.'
-        : 'Buka Pengaturan perangkat > Aplikasi > Smart Locker > Notifikasi, '
-            'izinkan, lalu kembali ke sini.';
-
-    Widget point(IconData icon, String text) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: p.accent),
-              const SizedBox(width: 12),
-              Expanded(child: Text(text, style: p.body)),
-            ],
-          ),
-        );
-
-    return SLBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (_showWebFallback)
+          Positioned(
+          top: 16,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: SLGlass(
-                  padding: const EdgeInsets.all(26),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: SLIconCircle(
-                          denied
-                              ? Icons.notifications_off_outlined
-                              : Icons.notifications_active_outlined,
-                          color: denied ? p.warn : p.accent,
-                          size: 76,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        denied ? 'Notifikasi diblokir' : 'Aktifkan notifikasi',
-                        textAlign: TextAlign.center,
-                        style: p.h1,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        denied
-                            ? 'Tanpa izin, peringatan keamanan locker tidak '
-                                'akan sampai ke perangkat ini. $howTo'
-                            : 'Peringatan penting dikirim langsung ke '
-                                'perangkat ini, juga saat aplikasi ditutup.',
-                        textAlign: TextAlign.center,
-                        style: p.body,
-                      ),
-                      if (!denied) ...[
-                        const SizedBox(height: 20),
-                        point(Icons.gpp_maybe_outlined,
-                            'Pintu dibuka paksa atau kondisi bahaya'),
-                        point(Icons.warning_amber_rounded,
-                            'Peringatan keamanan dari perangkat locker'),
-                        point(Icons.fingerprint_rounded,
-                            'Percobaan akses gagal berulang'),
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: const [
+                        BoxShadow(
+                            color: Color(0x33000000),
+                            blurRadius: 24,
+                            offset: Offset(0, 8)),
                       ],
-                      const SizedBox(height: 14),
-                      SLPrimaryButton(
-                        label: denied
-                            ? 'Saya sudah mengizinkan'
-                            : 'Aktifkan notifikasi',
-                        icon: denied
-                            ? Icons.refresh_rounded
-                            : Icons.notifications_active_rounded,
-                        loading: _busy,
-                        onPressed: denied ? _recheck : _enable,
-                      ),
-                      const SizedBox(height: 10),
-                      SLGhostButton(
-                        label: denied
-                            ? 'Lanjutkan tanpa notifikasi'
-                            : 'Nanti saja',
-                        onPressed: _busy ? null : _skip,
-                      ),
-                    ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.notifications_active_outlined,
+                                color: p.accent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Izinkan Smart Locker mengirim notifikasi?',
+                                style: p.body.copyWith(
+                                    fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () =>
+                                      setState(() => _showWebFallback = false),
+                              child: const Text('Nanti saja'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () async {
+                                      await _request();
+                                    },
+                              child: const Text('Izinkan'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
