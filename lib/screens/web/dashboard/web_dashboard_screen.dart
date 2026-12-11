@@ -2,10 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
+import '../../../models/pengaturan.dart';
 import '../../../models/santri.dart';
 import '../../../repositories/fingerprint_repository.dart';
 import '../../../widgets/common/locker_art.dart';
-import '../../../widgets/common/sl_actions.dart';
+import '../../../widgets/common/pengaturan_builder.dart';
 import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 import '../../../widgets/common/sl_table.dart';
@@ -165,19 +166,22 @@ class _LockerSummary extends StatelessWidget {
   const _LockerSummary({required this.doc});
 
   @override
-  Widget build(BuildContext context) => SLTicker(builder: _buildCard);
+  Widget build(BuildContext context) => PengaturanBuilder(
+        builder: (context, pg) =>
+            SLTicker(builder: (c) => _buildCard(c, pg)),
+      );
 
-  Widget _buildCard(BuildContext context) {
+  Widget _buildCard(BuildContext context, Pengaturan pg) {
     final p = context.sl;
     final data = doc.data();
-    final dev = DeviceStatus.from(data);
-    final block = dev.blockFor(
-      phoneOffline: doc.metadata.isFromCache,
-      sending: doc.metadata.hasPendingWrites,
+    final dev = DeviceStatus.from(
+      data,
+      staleAfter: pg.dataLama,
+      offlineAfter: pg.tidakAktif,
     );
-    final state = dev.doorState(LockStateX.fromStatus(data['statusPintu']));
+    final state =
+        dev.doorStateStrict(LockStateX.fromStatus(data['statusPintu']));
     final open = state == LockState.open;
-    final device = (data['idPerangkat'] ?? '-').toString();
     final owner = (data['activeSantriId'] ?? '').toString();
 
     return SLGlass(
@@ -192,21 +196,8 @@ class _LockerSummary extends StatelessWidget {
               children: [
                 Text(doc.id, style: p.h2),
                 const SizedBox(height: 2),
-                owner.isEmpty
-                    ? Text(device, style: p.caption)
-                    : Row(
-                        children: [
-                          Flexible(
-                              child: Text('$device · ',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: p.caption)),
-                          Flexible(
-                            child: SLOwnerName(
-                                santriId: owner, style: p.caption),
-                          ),
-                        ],
-                      ),
+                if (owner.isNotEmpty)
+                  SLOwnerName(santriId: owner, style: p.caption),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
@@ -214,33 +205,12 @@ class _LockerSummary extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     SLPill(state.label, color: lockStateColor(p, state)),
-                    if (dev.hasHeartbeat) SLDeviceBadge(status: dev),
+                    SLPill(dev.webStatusText, color: dev.color(p)),
                   ],
                 ),
-                if (block != UnlockBlock.none && !open) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '${block.title}. ${block.subtitle(dev)}',
-                    style: p.caption.copyWith(
-                        color: block.tone == NoticeTone.danger
-                            ? p.danger
-                            : p.warn,
-                        fontWeight: FontWeight.w700),
-                  ),
-                ],
+                const SizedBox(height: 6),
+                Text(dev.lastDataText, style: p.caption),
               ],
-            ),
-          ),
-          Tooltip(
-            message: block == UnlockBlock.none ? 'Buka locker' : block.title,
-            child: IconButton(
-              onPressed: (open || block != UnlockBlock.none)
-                  ? null
-                  : () => SLActions.remoteUnlock(context, doc.id),
-              icon: Icon(Icons.lock_open_rounded,
-                  color: (open || block != UnlockBlock.none)
-                      ? p.textDim
-                      : p.accent),
             ),
           ),
         ],

@@ -50,16 +50,21 @@ class DeviceStatus {
 
   static DateTime? _ts(dynamic v) => v is Timestamp ? v.toDate() : null;
 
-  factory DeviceStatus.from(Map<String, dynamic> data, {DateTime? now}) {
+  factory DeviceStatus.from(
+    Map<String, dynamic> data, {
+    DateTime? now,
+    Duration staleAfter = kStaleAfter,
+    Duration offlineAfter = kOfflineAfter,
+  }) {
     final n = now ?? DateTime.now();
     final seen = _ts(data['lastSeen']);
 
     var health = DeviceHealth.unknown;
     if (seen != null) {
       final age = n.difference(seen);
-      if (age < kStaleAfter) {
+      if (age < staleAfter) {
         health = DeviceHealth.online;
-      } else if (age < kOfflineAfter) {
+      } else if (age < offlineAfter) {
         health = DeviceHealth.stale;
       } else {
         health = DeviceHealth.offline;
@@ -88,6 +93,21 @@ class DeviceStatus {
   /// Perangkat dianggap mati total: pintu tidak boleh ditampilkan seolah normal.
   LockState doorState(LockState raw) =>
       health == DeviceHealth.offline ? LockState.unknown : raw;
+
+  /// Khusus web: begitu data lebih lama dari batas, pintu tidak boleh tampil
+  /// seolah masih normal (jadi "Tidak diketahui").
+  LockState doorStateStrict(LockState raw) => inactive ? LockState.unknown : raw;
+
+  /// "Data terakhir: 14.05, 3 menit lalu"
+  String get lastDataText => lastSeen == null
+      ? 'Data terakhir: belum ada'
+      : 'Data terakhir: $clockText, $agoText';
+
+  /// Teks status untuk dasbor web.
+  String get webStatusText {
+    if (inactive) return 'Perangkat tidak aktif';
+    return hasHeartbeat ? 'Perangkat aktif' : 'Belum ada data';
+  }
 
   UnlockBlock blockFor({required bool phoneOffline, bool sending = false}) {
     if (phoneOffline) return UnlockBlock.phoneOffline;

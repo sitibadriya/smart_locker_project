@@ -1,0 +1,257 @@
+rules_version = '2';
+
+// ======================================================================
+// SMART LOCKER - FIRESTORE SECURITY RULES (Tugas Pertemuan 12 + 14)
+//
+// Tiga jenis akun, dibedakan lewat dokumen users/{uid}.role :
+//   mengandung 'admin'   -> Admin/Pembina Rayon (mis. "admin / pembina rayon")
+//   mengandung 'sarpras' -> Sarpras Kesantrian  (mis. "sarpras kesantrian")
+//   'perangkat'          -> akun ESP32 (hanya menulis status & hasil sensor)
+// Pencocokan memakai kata kunci karena isi field role di Firestore berupa
+// teks lengkap, sama seperti cara aplikasi Flutter membaca role.
+//
+// Dokumen users/{uid} untuk akun ESP32 dibuat MANUAL di Firebase Console:
+//   nama: "ESP32 Smart Locker", email: <email akun ESP32>, aktif: true,
+//   role: "perangkat", lockers: ["L01", "L02"]
+// Role 'perangkat' tidak dikenali aplikasi Flutter (AppUserProfile.parseRole
+// mengembalikan null), sehingga akun ESP32 tidak bisa dipakai login ke aplikasi.
+//
+// Semua jalur yang tidak disebut di bawah ini DITOLAK (default deny).
+// Catatan: notifier.py memakai Admin SDK (serviceAccountKey.json), sehingga
+// tidak terkena aturan ini.
+// ======================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Fungsi bantu: identitas ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasProfile() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActive() {
+      return hasProfile() && profile().aktif == true;
+    }
+
+    function isAdmin() {
+      return isActive() &&
+        !profile().role.lower().matches('.*sarpras.*') &&
+        (profile().role.lower().matches('.*admin.*') ||
+         profile().role.lower().matches('.*pembina rayon.*'));
+    }
+
+    function isSarpras() {
+      return isActive() && profile().role.lower().matches('.*sarpras.*');
+    }
+
+    function isDevice() {
+      return isActive() && profile().role == 'perangkat';
+    }
+
+    // Perangkat hanya boleh menyentuh locker yang terdaftar di profilnya.
+    function deviceOwns(lockerId) {
+      return isDevice() && lockerId in profile().lockers;
+    }
+
+    function isStaff() {
+      return isAdmin() || isSarpras();
+    }
+
+    // ---------- Fungsi bantu: perubahan field ----------
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Waktu perintah wajib berasal dari server (tidak bisa dipalsukan klien)
+    function serverTime(field) {
+      return request.resource.data[field] == request.time;
+    }
+
+    // ==================================================================
+    // users : profil & peran. Tidak boleh diubah dari klien mana pun.
+    // ==================================================================
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    // ==================================================================
+    // locker-config : campuran PERINTAH (admin) dan STATUS (perangkat)
+    // ==================================================================
+    match /locker-config/{lockerId} {
+      allow read: if isStaff() || deviceOwns(lockerId);
+
+      // Admin menambah / menghapus locker
+      allow create, delete: if isAdmin();
+
+      allow update: if
+        // ---- (a) Admin: hanya kolom perintah dan data locker ----
+        (isAdmin() &&
+          changedKeys().hasOnly([
+            'remoteCommand', 'resetCommand', 'updatedAt',
+            'idPerangkat', 'lastCommandTime'
+          ]) &&
+          (!('remoteCommand' in changedKeys()) ||
+            request.resource.data.remoteCommand == 'UNLOCK') &&
+          (!('resetCommand' in changedKeys()) ||
+            request.resource.data.resetCommand == 'RESET_OWNER') &&
+          (!('updatedAt' in changedKeys()) || serverTime('updatedAt')) &&
+          (!('lastCommandTime' in changedKeys()) || serverTime('lastCommandTime')))
+        ||
+        // ---- (b) Perangkat: hanya status & penutupan perintah ----
+        //      lastSeen = detak perangkat (P14), wajib waktu server.
+        (deviceOwns(lockerId) &&
+          changedKeys().hasOnly([
+            'statusPintu', 'lastSeen',
+            'remoteCommand', 'resetCommand',
+            'activeBatchId', 'activeSantriId', 'idLocker', 'updatedAt'
+          ]) &&
+          (!('statusPintu' in changedKeys()) ||
+            request.resource.data.statusPintu in ['TERBUKA', 'TERTUTUP']) &&
+          // perangkat hanya boleh MENUTUP perintah, tidak boleh membuat perintah
+          (!('remoteCommand' in changedKeys()) ||
+            request.resource.data.remoteCommand == 'IDLE') &&
+          (!('resetCommand' in changedKeys()) ||
+            request.resource.data.resetCommand == 'IDLE') &&
+          (!('lastSeen' in changedKeys()) || serverTime('lastSeen')));
+    }
+
+    // ==================================================================
+    // enrollment-commands/{idPerangkat}
+    //   Admin membuat perintah; perangkat hanya memperbarui status.
+    // ==================================================================
+    match /enrollment-commands/{idPerangkat} {
+      allow read: if isAdmin() || isDevice();
+
+      allow create, update: if isAdmin() &&
+        request.resource.data.command == 'START_ENROLL' &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.idPerangkat == idPerangkat &&
+        serverTime('createdAt');
+
+      allow update: if isDevice() &&
+        changedKeys().hasOnly(['status', 'errorMessage', 'updatedAt']) &&
+        request.resource.data.status in ['processing', 'completed', 'failed'];
+
+      allow delete: if isAdmin();
+    }
+
+    // ==================================================================
+    // fingerprint-mapping : hubungan sensor ID <-> santri
+    //   Admin menonaktifkan; perangkat membuat/menghapus saat enrollment & reset.
+    // ==================================================================
+    match /fingerprint-mapping/{mappingId} {
+      allow read: if isAdmin() || isDevice();
+
+      allow create: if (isAdmin() || isDevice()) &&
+        request.resource.data.keys().hasAll([
+          'idLocker', 'idSensor', 'idSantri', 'statusAktif'
+        ]);
+
+      allow update: if
+        (isAdmin() &&
+          changedKeys().hasOnly(['statusAktif', 'deactivatedAt'])) ||
+        (isDevice() &&
+          changedKeys().hasOnly([
+            'statusAktif', 'deactivatedAt', 'batchId', 'idSensor',
+            'idFingerprint', 'idSantri', 'namaSantri', 'idLocker',
+            'idPerangkat', 'jari', 'urutanJari', 'createdAt'
+          ]));
+
+      allow delete: if isDevice();
+    }
+
+    // ==================================================================
+    // locker-activity : RIWAYAT. Hanya perangkat yang boleh menulis,
+    // dan riwayat tidak boleh diubah atau dihapus siapa pun (append-only).
+    // ==================================================================
+    match /locker-activity/{activityId} {
+      allow read: if isStaff();
+
+      allow create: if isDevice() &&
+        request.resource.data.idLocker in profile().lockers &&
+        request.resource.data.keys().hasOnly([
+          'idLocker', 'idPerangkat', 'idSensor', 'idFingerprint',
+          'idSantri', 'namaSantri', 'hasilAkses', 'keterangan', 'waktu'
+        ]) &&
+        request.resource.data.hasilAkses is string;
+
+      allow update, delete: if false;
+    }
+
+    // ==================================================================
+    // santri : data santri. Hanya Admin yang mengubah.
+    // ==================================================================
+    match /santri/{santriId} {
+      allow read: if isStaff() || isDevice();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ==================================================================
+    // pengaturan : ambang batas sistem (Tugas Pertemuan 14).
+    //   Dibaca staf dan perangkat; hanya Admin yang menulis, dan nilai
+    //   diperiksa di server (rentang sama dengan form web, models/pengaturan.dart):
+    //     dataLamaDetik   60 - 600   (data lebih lama = "perangkat tidak aktif")
+    //     tidakAktifDetik 120 - 3600 (harus lebih besar dari dataLamaDetik)
+    //   Perangkat mengirim detak tiap 30 detik, itu sebabnya batas terkecil 60.
+    // ==================================================================
+    match /pengaturan/{dok} {
+      allow read: if isStaff() || isDevice();
+
+      allow create, update: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'dataLamaDetik', 'tidakAktifDetik', 'durasiBukaDetik',
+          'gagalSebelumNotif', 'diubahOleh', 'diubahUid', 'diubahPada'
+        ]) &&
+        request.resource.data.dataLamaDetik is int &&
+        request.resource.data.dataLamaDetik >= 60 &&
+        request.resource.data.dataLamaDetik <= 600 &&
+        request.resource.data.tidakAktifDetik is int &&
+        request.resource.data.tidakAktifDetik >= 120 &&
+        request.resource.data.tidakAktifDetik <= 3600 &&
+        request.resource.data.tidakAktifDetik > request.resource.data.dataLamaDetik &&
+        // Dua field di bawah tidak lagi diisi oleh web (firmware tidak
+        // membacanya). Boleh tetap ada sebagai sisa data lama, tetapi tidak
+        // wajib; bila ada, nilainya harus tetap sah.
+        (!('durasiBukaDetik' in request.resource.data) ||
+          (request.resource.data.durasiBukaDetik is int &&
+           request.resource.data.durasiBukaDetik >= 3 &&
+           request.resource.data.durasiBukaDetik <= 30)) &&
+        (!('gagalSebelumNotif' in request.resource.data) ||
+          (request.resource.data.gagalSebelumNotif is int &&
+           request.resource.data.gagalSebelumNotif >= 2 &&
+           request.resource.data.gagalSebelumNotif <= 10)) &&
+        request.resource.data.diubahUid == request.auth.uid &&
+        serverTime('diubahPada');
+
+      allow delete: if false;
+    }
+
+    // ==================================================================
+    // Notifikasi: token perangkat HP milik pengguna sendiri
+    // ==================================================================
+    match /python-notification-devices/{token} {
+      allow read, write: if isStaff();
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isStaff();
+      allow update, delete: if isStaff();   // tandai dibaca / hapus riwayat
+      allow create: if false;               // dibuat notifier.py (Admin SDK)
+    }
+
+    // ---------- Selain itu: tolak ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

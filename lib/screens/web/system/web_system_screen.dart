@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide LockState;
 
 import '../../../core/theme/sl_palette.dart';
+import '../../../models/pengaturan.dart';
 import '../../../repositories/fingerprint_repository.dart';
+import '../../../widgets/common/pengaturan_builder.dart';
 import '../../../widgets/common/sl_device_health.dart';
 import '../../../widgets/common/sl_kit.dart';
 import '../../../widgets/common/sl_table.dart';
@@ -24,9 +26,12 @@ class _WebSystemScreenState extends State<WebSystemScreen> {
       FingerprintRepository().watchAllFingerprintMapping();
 
   @override
-  Widget build(BuildContext context) => SLTicker(builder: _buildBody);
+  Widget build(BuildContext context) => PengaturanBuilder(
+        builder: (context, pg) =>
+            SLTicker(builder: (c) => _buildBody(c, pg)),
+      );
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody(BuildContext context, Pengaturan pg) {
     final p = context.sl;
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _lockers,
@@ -117,13 +122,22 @@ class _WebSystemScreenState extends State<WebSystemScreen> {
                             '-')
                         .toString();
                     if (device.trim().isEmpty) device = '-';
-                    final dev = DeviceStatus.from(data);
-                    final st = dev
-                        .doorState(LockStateX.fromStatus(data['statusPintu']));
+                    final dev = DeviceStatus.from(
+                      data,
+                      staleAfter: pg.dataLama,
+                      offlineAfter: pg.tidakAktif,
+                    );
+                    final st = dev.doorStateStrict(
+                        LockStateX.fromStatus(data['statusPintu']));
                     return <Widget>[
                       SLCell(d.id, strong: true),
                       SLCell(device),
-                      SLCell(dev.badgeText, color: dev.color(p)),
+                      SLCell(
+                        dev.inactive
+                            ? 'Perangkat tidak aktif · ${dev.lastDataText}'
+                            : dev.badgeText,
+                        color: dev.color(p),
+                      ),
                       SLPill(st.label, color: lockStateColor(p, st)),
                     ];
                   }(),

@@ -8,6 +8,7 @@ import '../screens/web/dashboard/web_dashboard_screen.dart';
 import '../screens/web/fingerprint/web_fingerprint_screen.dart';
 import '../screens/web/locker/web_locker_screen.dart';
 import '../screens/web/notifikasi/web_notifikasi_screen.dart';
+import '../screens/web/pengaturan/web_pengaturan_screen.dart';
 import '../screens/web/riwayat/web_riwayat_screen.dart';
 import '../screens/web/santri/web_santri_screen.dart';
 import '../screens/web/system/web_system_screen.dart';
@@ -39,7 +40,7 @@ class _WebLayoutState extends State<WebLayout> {
 
   bool get _isSarpras => widget.profile.role == AppRole.sarpras;
 
-  late final List<_Nav> _items = _isSarpras
+  late final List<_Nav> _dasar = _isSarpras
       ? const [
           _Nav('Monitoring Locker', Icons.meeting_room_outlined,
               WebLockerScreen(isSarpras: true)),
@@ -62,6 +63,12 @@ class _WebLayoutState extends State<WebLayout> {
           _Nav('Status Sistem', Icons.check_circle_outline_rounded,
               WebSystemScreen()),
         ];
+
+  late final List<_Nav> _items = [
+    ..._dasar,
+    _Nav('Pengaturan', Icons.tune_rounded,
+        WebPengaturanScreen(profile: widget.profile)),
+  ];
 
   // Fungsi lama: daftarkan token FCM Web (tidak diubah).
   Future<void> _enableNotifications() async {
