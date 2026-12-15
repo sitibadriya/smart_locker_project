@@ -55,8 +55,8 @@ class _WebLayoutState extends State<WebLayout> {
           _Nav('Data Santri', Icons.groups_outlined, WebSantriScreen()),
           _Nav('Manajemen Locker', Icons.meeting_room_outlined,
               WebLockerScreen()),
-          _Nav('Fingerprint', Icons.fingerprint_rounded,
-              WebFingerprintScreen()),
+          _Nav(
+              'Fingerprint', Icons.fingerprint_rounded, WebFingerprintScreen()),
           _Nav('Riwayat Akses', Icons.history_rounded, WebRiwayatScreen()),
           _Nav('Notifikasi', Icons.notifications_none_rounded,
               WebNotifikasiScreen()),
@@ -161,8 +161,8 @@ class _WebLayoutState extends State<WebLayout> {
                     borderRadius: BorderRadius.circular(14)),
                 leading: Icon(Icons.logout_rounded, color: p.danger),
                 title: Text('Keluar',
-                    style: p.body
-                        .copyWith(color: p.danger, fontWeight: FontWeight.w800)),
+                    style: p.body.copyWith(
+                        color: p.danger, fontWeight: FontWeight.w800)),
                 onTap: _logout,
               ),
             ),
@@ -198,7 +198,8 @@ class _WebLayoutState extends State<WebLayout> {
                   children: [
                     Container(
                       height: narrow ? 64 : 76,
-                      padding: EdgeInsets.symmetric(horizontal: narrow ? 8 : 24),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: narrow ? 8 : 24),
                       child: Row(
                         children: [
                           if (!wide)
@@ -214,44 +215,53 @@ class _WebLayoutState extends State<WebLayout> {
                               _items[safeIndex].title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: narrow
-                                  ? p.h1.copyWith(fontSize: 20)
-                                  : p.h1,
+                              style:
+                                  narrow ? p.h1.copyWith(fontSize: 20) : p.h1,
                             ),
                           ),
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: narrow ? 0 : 12),
-                            child: const ThemeModeButton(compact: true),
-                          ),
-                          IconButton(
-                            tooltip: 'Aktifkan notifikasi browser',
-                            onPressed: _registeringNotifications
-                                ? null
-                                : _enableNotifications,
-                            icon: _registeringNotifications
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : Icon(Icons.notifications_none_rounded,
-                                    color: p.text),
-                          ),
-                          // Nama pengguna disembunyikan di HP (ada di menu).
-                          if (!narrow) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                widget.profile.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: p.body
-                                    .copyWith(fontWeight: FontWeight.w700),
+                          // Kelompok kanan: tema, lonceng, nama akun.
+                          // Title di atas memakai Expanded, jadi kelompok ini
+                          // selalu menempel di ujung kanan header.
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: narrow ? 0 : 12),
+                                child: const ThemeModeButton(compact: true),
                               ),
-                            ),
-                          ],
+                              IconButton(
+                                tooltip: 'Aktifkan notifikasi browser',
+                                onPressed: _registeringNotifications
+                                    ? null
+                                    : _enableNotifications,
+                                icon: _registeringNotifications
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      )
+                                    : Icon(Icons.notifications_none_rounded,
+                                        color: p.text),
+                              ),
+                              // Nama pengguna disembunyikan di HP (ada di menu).
+                              if (!narrow) ...[
+                                const SizedBox(width: 8),
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 240),
+                                  child: Text(
+                                    widget.profile.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: p.body
+                                        .copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -309,7 +319,8 @@ class _NavTile extends StatelessWidget {
                       item.title,
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
                         color: selected ? Colors.white : p.text,
                       ),
                     ),
