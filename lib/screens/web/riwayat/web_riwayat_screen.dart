@@ -221,64 +221,90 @@ class _WebRiwayatScreenState extends State<WebRiwayatScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        Row(
-          children: [
+        LayoutBuilder(builder: (context, c) {
+          final narrow = c.maxWidth < 620;
+
+          void pilih(_Filter f) {
+            setState(() => _filter = f);
+            _ulangDariAwal();
+          }
+
+          final chips = <Widget>[
             SLChip(
                 label: 'Semua',
                 selected: _filter == _Filter.semua,
-                onTap: () {
-                  setState(() => _filter = _Filter.semua);
-                  _ulangDariAwal();
-                }),
-            const SizedBox(width: 10),
+                onTap: () => pilih(_Filter.semua)),
             SLChip(
                 label: 'Diizinkan',
                 selected: _filter == _Filter.diizinkan,
-                onTap: () {
-                  setState(() => _filter = _Filter.diizinkan);
-                  _ulangDariAwal();
-                }),
-            const SizedBox(width: 10),
+                onTap: () => pilih(_Filter.diizinkan)),
             SLChip(
                 label: 'Ditolak',
                 selected: _filter == _Filter.ditolak,
-                onTap: () {
-                  setState(() => _filter = _Filter.ditolak);
-                  _ulangDariAwal();
-                }),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Muat ulang',
-              onPressed: _loading ? null : _ulangDariAwal,
-              icon: Icon(Icons.refresh_rounded,
-                  color: _loading ? p.textDim : p.accent),
-            ),
-            if (_lockers.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 220,
-                child: DropdownButtonFormField<String>(
-                  initialValue:
-                      _lockers.contains(_locker) ? _locker : _semuaLocker,
-                  decoration: slInput(context,
-                      label: 'Locker', icon: Icons.meeting_room_outlined),
-                  dropdownColor: p.surfaceSolid,
-                  style: p.body,
-                  items: [
-                    const DropdownMenuItem(
-                        value: _semuaLocker, child: Text(_semuaLocker)),
-                    ..._lockers.map(
-                        (id) => DropdownMenuItem(value: id, child: Text(id))),
-                  ],
-                  onChanged: (v) {
-                    setState(() => _locker = v ?? _semuaLocker);
-                    _ulangDariAwal();
-                  },
-                ),
-              ),
+                onTap: () => pilih(_Filter.ditolak)),
+          ];
+
+          final refresh = IconButton(
+            tooltip: 'Muat ulang',
+            onPressed: _loading ? null : _ulangDariAwal,
+            icon: Icon(Icons.refresh_rounded,
+                color: _loading ? p.textDim : p.accent),
+          );
+
+          final dropdown = DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: _lockers.contains(_locker) ? _locker : _semuaLocker,
+            decoration: slInput(context,
+                label: 'Locker', icon: Icons.meeting_room_outlined),
+            dropdownColor: p.surfaceSolid,
+            style: p.body,
+            items: [
+              const DropdownMenuItem(
+                  value: _semuaLocker, child: Text(_semuaLocker)),
+              ..._lockers
+                  .map((id) => DropdownMenuItem(value: id, child: Text(id))),
             ],
-          ],
-        ),
+            onChanged: (v) {
+              setState(() => _locker = v ?? _semuaLocker);
+              _ulangDariAwal();
+            },
+          );
+
+          // Layar sempit: chip + tombol muat ulang boleh turun baris,
+          // pilihan locker selebar penuh di bawahnya.
+          if (narrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [...chips, refresh],
+                ),
+                if (_lockers.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  dropdown,
+                ],
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              for (var i = 0; i < chips.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                chips[i],
+              ],
+              const Spacer(),
+              refresh,
+              if (_lockers.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                SizedBox(width: 220, child: dropdown),
+              ],
+            ],
+          );
+        }),
         const SizedBox(height: 16),
         if (_error != null) ...[
           Container(
@@ -340,41 +366,55 @@ class _WebRiwayatScreenState extends State<WebRiwayatScreen> {
         ),
         if (_rows.isNotEmpty || _pageIndex > 0) ...[
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _rows.isEmpty
-                      ? 'Halaman ${_pageIndex + 1}'
-                      : 'Halaman ${_pageIndex + 1} · menampilkan '
-                          '${start + 1}–${start + _rows.length} '
-                          '($_pageSize catatan per halaman)',
-                  style: p.caption,
-                ),
-              ),
-              SizedBox(
-                width: 150,
-                child: SLGhostButton(
-                  label: 'Sebelumnya',
-                  height: 46,
-                  onPressed: (_pageIndex > 0 && !_loading)
-                      ? () => _goTo(_pageIndex - 1)
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 150,
-                child: SLPrimaryButton(
-                  label: 'Berikutnya',
-                  height: 46,
-                  onPressed: (_hasNext && !_loading)
-                      ? () => _goTo(_pageIndex + 1)
-                      : null,
-                ),
-              ),
-            ],
-          ),
+          LayoutBuilder(builder: (context, c) {
+            final info = Text(
+              _rows.isEmpty
+                  ? 'Halaman ${_pageIndex + 1}'
+                  : 'Halaman ${_pageIndex + 1} · menampilkan '
+                      '${start + 1}–${start + _rows.length} '
+                      '($_pageSize catatan per halaman)',
+              style: p.caption,
+            );
+            final prev = SLGhostButton(
+              label: 'Sebelumnya',
+              height: 46,
+              onPressed: (_pageIndex > 0 && !_loading)
+                  ? () => _goTo(_pageIndex - 1)
+                  : null,
+            );
+            final next = SLPrimaryButton(
+              label: 'Berikutnya',
+              height: 46,
+              onPressed:
+                  (_hasNext && !_loading) ? () => _goTo(_pageIndex + 1) : null,
+            );
+
+            // Layar sempit: keterangan di atas, dua tombol berdampingan.
+            if (c.maxWidth < 560) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  info,
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: prev),
+                      const SizedBox(width: 12),
+                      Expanded(child: next),
+                    ],
+                  ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: info),
+                SizedBox(width: 150, child: prev),
+                const SizedBox(width: 12),
+                SizedBox(width: 150, child: next),
+              ],
+            );
+          }),
         ],
       ],
     );

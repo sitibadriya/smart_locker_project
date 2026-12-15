@@ -1,0 +1,42 @@
+CARA PASANG IKON SMART LOCKER
+=============================
+
+CARA A (disarankan, otomatis untuk Android + web)
+-------------------------------------------------
+1. Salin folder assets/icon/ dari zip ini ke folder proyek Flutter
+   (hasilnya: assets/icon/icon.png dan assets/icon/icon_foreground.png).
+2. Di pubspec.yaml, tambahkan (rapikan spasinya, YAML sensitif indentasi):
+
+   dev_dependencies:
+     flutter_launcher_icons: ^0.14.4
+
+   flutter_launcher_icons:
+     android: true
+     ios: false
+     image_path: "assets/icon/icon.png"
+     adaptive_icon_background: "#FFFFFF"
+     adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+     web:
+       generate: true
+       image_path: "assets/icon/icon.png"
+       background_color: "#FFFFFF"
+       theme_color: "#1F4FB8"
+
+3. Jalankan di PowerShell:
+   flutter pub get
+   dart run flutter_launcher_icons
+
+CARA B (manual, tanpa paket tambahan)
+-------------------------------------
+- Android: salin isi folder android/ (mipmap-*) ke
+  android/app/src/main/res/ dan timpa ic_launcher.png yang lama.
+- Web: salin favicon.png ke web/ dan isi folder web/icons/ ke web/icons/
+  (timpa Icon-192.png, Icon-512.png, Icon-maskable-192.png,
+  Icon-maskable-512.png).
+
+SETELAH ITU
+-----------
+- APK : flutter build apk --release
+- Web : flutter build web --release  lalu  firebase deploy --only hosting
+- Android: hapus aplikasi lama di HP sebelum instal APK baru agar ikon
+  ter-refresh. Web: hapus cache/pintasan lama (ikon favicon sering menempel).

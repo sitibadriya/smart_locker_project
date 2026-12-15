@@ -7,7 +7,7 @@
 
     <application
         android:name="${applicationName}"
-        android:label="Project Smart Locker"
+        android:label="Smart Locker"
         android:icon="@mipmap/ic_launcher">
 
         <!-- Channel default untuk push tanpa channel khusus -->

@@ -143,7 +143,8 @@ class _WebPengaturanScreenState extends State<WebPengaturanScreen> {
     return WebPage(
       children: [
         SLGlass(
-          padding: const EdgeInsets.all(22),
+          padding: EdgeInsets.all(
+              MediaQuery.sizeOf(context).width < 600 ? 16 : 22),
           child: Row(
             children: [
               SLIconCircle(Icons.tune_rounded, size: 56),
@@ -229,39 +230,56 @@ class _WebPengaturanScreenState extends State<WebPengaturanScreen> {
           ),
         ],
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                oleh == null || pada == null
-                    ? 'Belum pernah disimpan. Dipakai nilai bawaan.'
-                    : 'Terakhir diubah oleh $oleh, ${_tanggal(pada)}.',
-                style: p.caption,
-              ),
-            ),
-            if (_canEdit) ...[
-              SizedBox(
-                width: 190,
-                child: SLGhostButton(
-                  label: 'Kembalikan bawaan',
-                  height: 46,
-                  color: p.text,
-                  onPressed: _saving ? null : _bawaan,
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 160,
-                child: SLPrimaryButton(
-                  label: 'Simpan',
-                  height: 46,
-                  loading: _saving,
-                  onPressed: dirty ? _simpan : null,
-                ),
-              ),
+        LayoutBuilder(builder: (context, c) {
+          final info = Text(
+            oleh == null || pada == null
+                ? 'Belum pernah disimpan. Dipakai nilai bawaan.'
+                : 'Terakhir diubah oleh $oleh, ${_tanggal(pada)}.',
+            style: p.caption,
+          );
+          final reset = SLGhostButton(
+            label: 'Kembalikan bawaan',
+            height: 46,
+            color: p.text,
+            onPressed: _saving ? null : _bawaan,
+          );
+          final save = SLPrimaryButton(
+            label: 'Simpan',
+            height: 46,
+            loading: _saving,
+            onPressed: dirty ? _simpan : null,
+          );
+
+          // Layar sempit: keterangan di atas, tombol berdampingan di bawah.
+          if (c.maxWidth < 560) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                if (_canEdit) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: reset),
+                      const SizedBox(width: 12),
+                      Expanded(child: save),
+                    ],
+                  ),
+                ],
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: info),
+              if (_canEdit) ...[
+                SizedBox(width: 190, child: reset),
+                const SizedBox(width: 12),
+                SizedBox(width: 160, child: save),
+              ],
             ],
-          ],
-        ),
+          );
+        }),
       ],
     );
   }

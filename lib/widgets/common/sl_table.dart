@@ -3,13 +3,19 @@ import 'package:flutter/material.dart' hide LockState;
 import '../../core/theme/sl_palette.dart';
 import 'sl_kit.dart';
 
-/// Tabel sederhana bergaya kartu kaca untuk tampilan web.
+/// Tabel bergaya kartu kaca untuk tampilan web.
 /// [flex] menentukan lebar relatif tiap kolom.
+///
+/// Responsif: bila lebar tersedia kurang dari [compactBelow] (layar HP),
+/// tabel berganti menjadi daftar kartu. Kolom pertama menjadi judul kartu,
+/// kolom lain tampil sebagai pasangan "label: nilai". Isi sel tidak berubah,
+/// jadi semua halaman yang memakai SLTable ikut responsif.
 class SLTable extends StatelessWidget {
   final List<String> headers;
   final List<int> flex;
   final List<List<Widget>> rows;
   final Widget? empty;
+  final double compactBelow;
 
   const SLTable({
     super.key,
@@ -17,10 +23,73 @@ class SLTable extends StatelessWidget {
     required this.flex,
     required this.rows,
     this.empty,
+    this.compactBelow = 640,
   });
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      return c.maxWidth < compactBelow
+          ? _buildCards(context)
+          : _buildTable(context);
+    });
+  }
+
+  Widget _buildCards(BuildContext context) {
+    final p = context.sl;
+    if (rows.isEmpty) {
+      return SLGlass(
+        padding: const EdgeInsets.all(24),
+        child: empty ?? Text('Belum ada data', style: p.label),
+      );
+    }
+    return Column(
+      children: [
+        for (final r in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: SLGlass(
+              radius: 20,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (r.isNotEmpty)
+                    Align(alignment: Alignment.centerLeft, child: r.first),
+                  if (r.length > 1) const SizedBox(height: 6),
+                  for (var i = 1; i < r.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 108,
+                            child: Text(
+                              i < headers.length ? headers[i] : '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: p.caption,
+                            ),
+                          ),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: r[i],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildTable(BuildContext context) {
     final p = context.sl;
     return SLGlass(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -42,8 +111,7 @@ class SLTable extends StatelessWidget {
           if (rows.isEmpty)
             Padding(
               padding: const EdgeInsets.all(28),
-              child: empty ??
-                  Text('Belum ada data', style: p.label),
+              child: empty ?? Text('Belum ada data', style: p.label),
             ),
           for (final r in rows) ...[
             Padding(
@@ -88,7 +156,7 @@ class SLCell extends StatelessWidget {
   }
 }
 
-/// Bungkus halaman web: lebar maksimum + padding.
+/// Bungkus halaman web: lebar maksimum + padding (lebih rapat di layar HP).
 class WebPage extends StatelessWidget {
   final List<Widget> children;
   final ScrollController? controller;
@@ -96,13 +164,15 @@ class WebPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final side = narrow ? 14.0 : 28.0;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1200),
         child: ListView(
           controller: controller,
-          padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
           children: children,
         ),
       ),

@@ -44,7 +44,7 @@ class MyApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: ThemeController.instance,
       builder: (context, _) => MaterialApp(
-        title: 'Smart Locker IoT',
+        title: 'Smart Locker',
         debugShowCheckedModeBanner: false,
         theme: SLTheme.light,
         darkTheme: SLTheme.dark,

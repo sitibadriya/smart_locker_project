@@ -97,7 +97,7 @@ class _WebLockerScreenState extends State<WebLockerScreen> {
                 ),
                 if (!widget.isSarpras)
                   SizedBox(
-                    width: 190,
+                    width: MediaQuery.sizeOf(context).width < 400 ? 160 : 190,
                     child: SLPrimaryButton(
                       label: 'Tambah locker',
                       icon: Icons.add_rounded,

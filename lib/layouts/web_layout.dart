@@ -99,10 +99,11 @@ class _WebLayoutState extends State<WebLayout> {
     if (yes) await AuthService.signOut();
   }
 
-  Widget _sidebar(BuildContext context, {required bool inDrawer}) {
+  Widget _sidebar(BuildContext context,
+      {required bool inDrawer, double width = 252}) {
     final p = context.sl;
     return Container(
-      width: 252,
+      width: width,
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(right: BorderSide(color: p.border)),
@@ -121,16 +122,34 @@ class _WebLayoutState extends State<WebLayout> {
                 ],
               ),
             ),
-            for (var i = 0; i < _items.length; i++)
-              _NavTile(
-                item: _items[i],
-                selected: i == selectedIndex,
-                onTap: () {
-                  setState(() => selectedIndex = i);
-                  if (inDrawer) Navigator.pop(context);
-                },
+            // Daftar menu bisa digulir agar tidak overflow di layar pendek
+            // (HP posisi mendatar, laptop kecil).
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  for (var i = 0; i < _items.length; i++)
+                    _NavTile(
+                      item: _items[i],
+                      selected: i == selectedIndex,
+                      onTap: () {
+                        setState(() => selectedIndex = i);
+                        if (inDrawer) Navigator.pop(context);
+                      },
+                    ),
+                ],
               ),
-            const Spacer(),
+            ),
+            if (inDrawer)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+                child: Text(
+                  widget.profile.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: p.body.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 8, 22, 4),
               child: Text(widget.profile.roleLabel, style: p.caption),
@@ -160,6 +179,8 @@ class _WebLayoutState extends State<WebLayout> {
 
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 900;
+      final narrow = c.maxWidth < 600;
+      final sideW = c.maxWidth >= 1100 ? 252.0 : 220.0;
       return Scaffold(
         backgroundColor: p.bgBottom,
         drawer: wide
@@ -171,13 +192,13 @@ class _WebLayoutState extends State<WebLayout> {
         body: SLBackground(
           child: Row(
             children: [
-              if (wide) _sidebar(context, inDrawer: false),
+              if (wide) _sidebar(context, inDrawer: false, width: sideW),
               Expanded(
                 child: Column(
                   children: [
                     Container(
-                      height: 76,
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      height: narrow ? 64 : 76,
+                      padding: EdgeInsets.symmetric(horizontal: narrow ? 8 : 24),
                       child: Row(
                         children: [
                           if (!wide)
@@ -189,11 +210,19 @@ class _WebLayoutState extends State<WebLayout> {
                               ),
                             ),
                           Expanded(
-                            child: Text(_items[safeIndex].title, style: p.h1),
+                            child: Text(
+                              _items[safeIndex].title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: narrow
+                                  ? p.h1.copyWith(fontSize: 20)
+                                  : p.h1,
+                            ),
                           ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 12),
-                            child: ThemeModeButton(compact: true),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: narrow ? 0 : 12),
+                            child: const ThemeModeButton(compact: true),
                           ),
                           IconButton(
                             tooltip: 'Aktifkan notifikasi browser',
@@ -210,9 +239,19 @@ class _WebLayoutState extends State<WebLayout> {
                                 : Icon(Icons.notifications_none_rounded,
                                     color: p.text),
                           ),
-                          const SizedBox(width: 8),
-                          Text(widget.profile.name,
-                              style: p.body.copyWith(fontWeight: FontWeight.w700)),
+                          // Nama pengguna disembunyikan di HP (ada di menu).
+                          if (!narrow) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                widget.profile.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: p.body
+                                    .copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

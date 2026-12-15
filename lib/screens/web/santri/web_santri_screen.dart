@@ -40,29 +40,35 @@ class _WebSantriScreenState extends State<WebSantriScreen> {
 
         return WebPage(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    onChanged: (v) => setState(() => _query = v.trim()),
-                    style: p.body,
-                    cursorColor: p.accent,
-                    decoration: slInput(context,
-                        hint: 'Cari nama atau ID santri',
-                        icon: Icons.search_rounded),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                SizedBox(
-                  width: 190,
-                  child: SLPrimaryButton(
-                    label: 'Tambah santri',
-                    icon: Icons.add_rounded,
-                    onPressed: () => SLActions.santriForm(context),
-                  ),
-                ),
-              ],
-            ),
+            LayoutBuilder(builder: (context, c) {
+              final search = TextField(
+                onChanged: (v) => setState(() => _query = v.trim()),
+                style: p.body,
+                cursorColor: p.accent,
+                decoration: slInput(context,
+                    hint: 'Cari nama atau ID santri',
+                    icon: Icons.search_rounded),
+              );
+              final add = SLPrimaryButton(
+                label: 'Tambah santri',
+                icon: Icons.add_rounded,
+                onPressed: () => SLActions.santriForm(context),
+              );
+              // Layar sempit: pencarian di atas, tombol di bawah (selebar penuh).
+              if (c.maxWidth < 560) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [search, const SizedBox(height: 12), add],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: search),
+                  const SizedBox(width: 14),
+                  SizedBox(width: 190, child: add),
+                ],
+              );
+            }),
             const SizedBox(height: 16),
             SLTable(
               headers: const [

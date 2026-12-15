@@ -240,6 +240,9 @@ class SLPill extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w800),
       ),
     );
