@@ -1,0 +1,30 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "locker-activity",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "hasilAkses", "order": "ASCENDING" },
+        { "fieldPath": "waktu", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "locker-activity",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "idLocker", "order": "ASCENDING" },
+        { "fieldPath": "waktu", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "locker-activity",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "idLocker", "order": "ASCENDING" },
+        { "fieldPath": "hasilAkses", "order": "ASCENDING" },
+        { "fieldPath": "waktu", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

@@ -1,0 +1,305 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../firebase_options.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(
+  RemoteMessage message,
+) async {
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  debugPrint(
+    'Push diterima di background: ${message.messageId}',
+  );
+}
+
+class NotificationService {
+  NotificationService._();
+
+  static final FlutterLocalNotificationsPlugin _local =
+      FlutterLocalNotificationsPlugin();
+
+  static const String infoChannel = 'locker_info_channel';
+  static const String warningChannel = 'locker_warning_channel';
+  static const String dangerChannel = 'locker_danger_channel';
+
+  static bool _initialized = false;
+  static bool _listenersRegistered = false;
+
+  static StreamSubscription<RemoteMessage>? _foregroundSubscription;
+  static StreamSubscription<RemoteMessage>? _openedSubscription;
+  static StreamSubscription<String>? _tokenRefreshSubscription;
+
+  static const AndroidNotificationChannel _info = AndroidNotificationChannel(
+    infoChannel,
+    'Informasi Locker',
+    description: 'Informasi aktivitas Smart Locker.',
+    importance: Importance.defaultImportance,
+  );
+
+  static const AndroidNotificationChannel _warning = AndroidNotificationChannel(
+    warningChannel,
+    'Peringatan Locker',
+    description: 'Peringatan aktivitas mencurigakan.',
+    importance: Importance.high,
+  );
+
+  static const AndroidNotificationChannel _danger = AndroidNotificationChannel(
+    dangerChannel,
+    'Bahaya Locker',
+    description: 'Peringatan keamanan yang memerlukan tindakan.',
+    importance: Importance.max,
+  );
+
+  /// Inisialisasi listener setelah Firebase berhasil diinisialisasi.
+  static Future<void> initialize() async {
+    if (_initialized) return;
+
+    FirebaseMessaging.onBackgroundMessage(
+      firebaseMessagingBackgroundHandler,
+    );
+
+    if (!kIsWeb) {
+      const androidSettings = AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      );
+
+      const settings = InitializationSettings(
+        android: androidSettings,
+      );
+
+      await _local.initialize(
+        settings,
+        onDidReceiveNotificationResponse: (response) {
+          debugPrint(
+            'Notifikasi lokal diketuk: ${response.payload}',
+          );
+        },
+      );
+
+      final android = _local.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+      await android?.createNotificationChannel(_info);
+      await android?.createNotificationChannel(_warning);
+      await android?.createNotificationChannel(_danger);
+    }
+
+    _registerListeners();
+    _initialized = true;
+  }
+
+  /// Meminta izin notifikasi untuk Web maupun Android.
+  /// Idealnya panggil dari tombol yang ditekan pengguna.
+  static Future<NotificationSettings> requestPermission() async {
+    return FirebaseMessaging.instance.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+      provisional: false,
+    );
+  }
+
+  /// Memeriksa status izin yang sudah diberikan.
+  static Future<NotificationSettings> getPermissionStatus() {
+    return FirebaseMessaging.instance.getNotificationSettings();
+  }
+
+  /// Simpan token ke koleksi notification-devices.
+  /// Document ID memakai token agar setiap perangkat tidak saling menimpa.
+  static Future<void> saveFcmToken(
+    String token, {
+    String? platform,
+  }) async {
+    final devicePlatform =
+        platform ?? (kIsWeb ? 'web' : defaultTargetPlatform.name);
+
+    await FirebaseFirestore.instance
+        .collection('notification-devices')
+        .doc(token)
+        .set({
+      'token': token,
+      'platform': devicePlatform,
+      'enabled': true,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Mendapatkan token FCM.
+  /// Web wajib menggunakan VAPID public key.
+  static Future<String?> getDeviceToken({
+    String? vapidKey,
+  }) async {
+    try {
+      if (kIsWeb && (vapidKey == null || vapidKey.trim().isEmpty)) {
+        debugPrint(
+          'Token Web belum diminta: VAPID public key belum diatur.',
+        );
+        return null;
+      }
+
+      final token = kIsWeb
+          ? await FirebaseMessaging.instance.getToken(
+              vapidKey: vapidKey,
+            )
+          : await FirebaseMessaging.instance.getToken();
+
+      if (token == null || token.isEmpty) {
+        debugPrint('FCM token kosong.');
+        return null;
+      }
+
+      debugPrint(kIsWeb ? 'FCM TOKEN WEB: $token' : 'FCM TOKEN HP: $token');
+
+      // Simpan token di satu lokasi yang dipakai Cloud Functions.
+      await saveFcmToken(token);
+
+      if (kDebugMode) {
+        debugPrint('FCM token berhasil disimpan ke Firestore.');
+      }
+
+      return token;
+    } catch (e, stackTrace) {
+      debugPrint('Gagal mendapatkan FCM token: $e');
+      debugPrintStack(stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  /// Meminta izin, mengambil token, dan mendaftarkan perangkat.
+  static Future<String?> enableAndRegisterDevice({
+    String? vapidKey,
+  }) async {
+    try {
+      final settings = await requestPermission();
+      final allowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+              settings.authorizationStatus == AuthorizationStatus.provisional;
+
+      if (!allowed) {
+        debugPrint('Izin notifikasi tidak diberikan.');
+        return null;
+      }
+
+      final token = await getDeviceToken(vapidKey: vapidKey);
+      if (token == null || token.isEmpty) return null;
+
+      // Perbarui dokumen bila FCM menerbitkan token baru.
+      await _tokenRefreshSubscription?.cancel();
+      _tokenRefreshSubscription =
+          FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
+        try {
+          await saveFcmToken(newToken);
+          debugPrint('FCM token diperbarui dan disimpan.');
+        } catch (e) {
+          debugPrint('Gagal menyimpan token baru: $e');
+        }
+      });
+
+      return token;
+    } catch (e, stackTrace) {
+      debugPrint('Gagal mendaftarkan perangkat FCM: $e');
+      debugPrintStack(stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  static void _registerListeners() {
+    if (_listenersRegistered) return;
+    _listenersRegistered = true;
+
+    _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
+      unawaited(_showForegroundNotification(message));
+    });
+
+    _openedSubscription =
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      _handleNotificationTap(message);
+    });
+
+    unawaited(_handleInitialMessage());
+  }
+
+  static Future<void> _handleInitialMessage() async {
+    final message = await FirebaseMessaging.instance.getInitialMessage();
+
+    if (message != null) {
+      _handleNotificationTap(message);
+    }
+  }
+
+  static void _handleNotificationTap(RemoteMessage message) {
+    debugPrint(
+      'Notifikasi dibuka. '
+      'Jenis: ${message.data['type']}, '
+      'Locker: ${message.data['idLocker']}',
+    );
+  }
+
+  static Future<void> _showForegroundNotification(
+    RemoteMessage message,
+  ) async {
+    if (kIsWeb) {
+      // Web foreground notification ditangani di sisi Web UI.
+      debugPrint(
+        'Push diterima saat Web foreground: ${message.messageId}',
+      );
+      return;
+    }
+
+    final title =
+        message.notification?.title ?? message.data['title']?.toString();
+    final body = message.notification?.body ?? message.data['body']?.toString();
+
+    if (title == null || body == null) return;
+
+    final level = message.data['level']?.toString() ?? 'info';
+
+    final channel = switch (level) {
+      'danger' => _danger,
+      'warning' => _warning,
+      _ => _info,
+    };
+
+    await _local.show(
+      message.messageId.hashCode,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: switch (level) {
+            'danger' => Priority.max,
+            'warning' => Priority.high,
+            _ => Priority.defaultPriority,
+          },
+          icon: '@mipmap/ic_launcher',
+        ),
+      ),
+      payload: message.data['idLocker']?.toString(),
+    );
+  }
+
+  static Future<void> dispose() async {
+    await _foregroundSubscription?.cancel();
+    await _openedSubscription?.cancel();
+    await _tokenRefreshSubscription?.cancel();
+
+    _foregroundSubscription = null;
+    _openedSubscription = null;
+    _tokenRefreshSubscription = null;
+    _listenersRegistered = false;
+    _initialized = false;
+  }
+}
