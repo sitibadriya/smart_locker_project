@@ -17,6 +17,10 @@ class SLTable extends StatelessWidget {
   final Widget? empty;
   final double compactBelow;
 
+  /// Opsional: dipanggil dengan nomor baris saat sebuah baris ditekan.
+  /// Bila diisi, baris tampil bisa diklik (efek sentuh + ikon panah).
+  final void Function(int index)? onRowTap;
+
   const SLTable({
     super.key,
     required this.headers,
@@ -24,6 +28,7 @@ class SLTable extends StatelessWidget {
     required this.rows,
     this.empty,
     this.compactBelow = 640,
+    this.onRowTap,
   });
 
   @override
@@ -45,19 +50,22 @@ class SLTable extends StatelessWidget {
     }
     return Column(
       children: [
-        for (final r in rows)
+        for (var ri = 0; ri < rows.length; ri++)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: SLGlass(
               radius: 20,
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              onTap: onRowTap == null ? null : () => onRowTap!(ri),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (r.isNotEmpty)
-                    Align(alignment: Alignment.centerLeft, child: r.first),
-                  if (r.length > 1) const SizedBox(height: 6),
-                  for (var i = 1; i < r.length; i++)
+                  if (rows[ri].isNotEmpty)
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: rows[ri].first),
+                  if (rows[ri].length > 1) const SizedBox(height: 6),
+                  for (var i = 1; i < rows[ri].length; i++)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       child: Row(
@@ -75,7 +83,7 @@ class SLTable extends StatelessWidget {
                           Expanded(
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: r[i],
+                              child: rows[ri][i],
                             ),
                           ),
                         ],
@@ -104,6 +112,7 @@ class SLTable extends StatelessWidget {
                     flex: flex[i],
                     child: Text(headers[i], style: p.caption),
                   ),
+                if (onRowTap != null) const SizedBox(width: 28),
               ],
             ),
           ),
@@ -113,17 +122,29 @@ class SLTable extends StatelessWidget {
               padding: const EdgeInsets.all(28),
               child: empty ?? Text('Belum ada data', style: p.label),
             ),
-          for (final r in rows) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  for (var i = 0; i < r.length; i++)
-                    Expanded(
-                      flex: flex[i],
-                      child: Align(alignment: Alignment.centerLeft, child: r[i]),
-                    ),
-                ],
+          for (var ri = 0; ri < rows.length; ri++) ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onRowTap == null ? null : () => onRowTap!(ri),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < rows[ri].length; i++)
+                      Expanded(
+                        flex: flex[i],
+                        child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: rows[ri][i]),
+                      ),
+                    if (onRowTap != null)
+                      SizedBox(
+                        width: 28,
+                        child: Icon(Icons.chevron_right_rounded,
+                            size: 22, color: p.textDim),
+                      ),
+                  ],
+                ),
               ),
             ),
             Divider(height: 1, color: p.divider),
